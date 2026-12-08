@@ -6,7 +6,10 @@ authors:
   - family-names: "Jara Rodríguez"
     given-names: "Rodrigo Ignacio"
     affiliation: "Universidad del Bío-Bío"
-version: "1.0"
+version: "v1.0-tesis"
+doi: 10.5281/zenodo.24987574
+date-released: 2026-12-08
+repository-code: "https://github.com/00Rodrigo-Jara00/benchmark-busqueda-fuentes-gas-uav"
 license: Apache-2.0
 keywords:
   - localización de fuentes de gas

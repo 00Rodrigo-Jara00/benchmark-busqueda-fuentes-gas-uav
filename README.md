@@ -1,5 +1,7 @@
 # Benchmark de búsqueda activa de fuentes de gas con UAV simulados
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24987574.svg)](https://doi.org/10.5281/zenodo.24987574)
+
 Código, configuración y registros de entrenamiento del benchmark
 computacional reproducible descrito en la tesis *«Benchmark computacional
 reproducible para algoritmos de búsqueda activa bajo incertidumbre en UAV
@@ -78,7 +80,8 @@ datos, una prueba falla y otras se omiten.
 
 Los modelos entrenados del DQN (`resultados/dqn_v3/mapa_N/modelo_final.pt`)
 y las series de cada corrida se publican como archivo del *release*
-`v1.0-tesis`, archivado en Zenodo:
+`v1.0-tesis`, archivado en Zenodo
+([doi:10.5281/zenodo.24987574](https://doi.org/10.5281/zenodo.24987574)):
 
 | Carpeta | Contenido | Tamaño |
 |---|---|---|
@@ -160,7 +163,9 @@ que no se publican.
 
 ## Cita
 
-Ver `CITATION.cff`.
+Código y datos de la versión `v1.0-tesis`, archivados en Zenodo:
+[doi:10.5281/zenodo.24987574](https://doi.org/10.5281/zenodo.24987574).
+Los metadatos completos están en `CITATION.cff`.
 
 ## Licencia
 
