@@ -223,7 +223,8 @@ def correr_episodio(env: UAVEnv, estrategia: Estrategia,
     # d(p_t, s*) <= delta": t = 0 cuenta. Ocurre si el UAV nace dentro del
     # radio; se registra como exito sin pasos, igual para todas las
     # estrategias (la instancia no depende de la estrategia).
-    terminado = math.dist(obs.posicion[:2], env.fuente) <= env.protocolo.delta
+    terminado = (env.protocolo.corte_al_llegar
+                 and math.dist(obs.posicion[:2], env.fuente) <= env.protocolo.delta)
     truncado = False
     while not (terminado or truncado):
         vista = filtrar_observacion(obs, estrategia.usa_sensor)

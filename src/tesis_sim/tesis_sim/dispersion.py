@@ -220,8 +220,8 @@ def campo_en_plano(dominio: Dominio,
     Devuelve ``(X, Y, C)`` con forma ``(nx, ny)``, indexado ``[i, j]`` igual que
     ``occupancy_grid``, para que ambos sean superponibles sin transponer.
 
-    Se evalua en los **centros** de celda por defecto: es donde el UAV muestrea
-    bajo la discretizacion de acciones {N, S, E, O}, y hace el campo directamente
+    Se evalua en los **centros** de celda por defecto: es donde el UAV termina
+    cada paso (cada accion mueve una celda), y hace el campo directamente
     comparable con la occupancy grid de la metrica de cobertura (Ec. 8).
     """
     nx, ny = dominio.n_celdas

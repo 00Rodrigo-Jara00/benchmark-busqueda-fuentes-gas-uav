@@ -164,8 +164,9 @@ class Dominio:
         return x_min <= p_gazebo[0] <= x_max and y_min <= p_gazebo[1] <= y_max
 
     # -- grilla ------------------------------------------------------------
-    # La discretizacion 30x30 es la que ven los algoritmos del Modulo 2: las
-    # acciones {N,S,E,O} mueven UNA celda y la cobertura (Ec. 8) se mide en
+    # La discretizacion 30x30 es la que ven los algoritmos del Modulo 2: cada
+    # una de las 8 acciones mueve UNA celda, en linea recta
+    # o en diagonal, y la cobertura (Ec. 8) se mide en
     # celdas. Estas conversiones viven aca, y no en el entorno, porque son
     # geometria del dominio y se testean sin Gazebo.
 
@@ -486,7 +487,12 @@ class Fuente:
     posicion_fija: Tuple[float, float]
     region_valida: Dict[str, Tuple[float, float]]
     altura: float
-    rechazar_dentro_de_obstaculo: bool = False
+    #: Rechazar fuentes en celdas ocupadas por obstaculos BLOQUEANTES (los que
+    #: el UAV no puede sobrevolar). Los sobrevolables NO se rechazan: una fuente
+    #: dentro de una estructura baja (una casa, un galpon) es un caso admitido
+    #:. Antes el campo se leia y no se usaba: el
+    #: codigo rechazaba siempre los bloqueantes, que es lo que hace con True.
+    rechazar_dentro_de_obstaculo: bool = True
 
     def validar(self, dominio: Dominio) -> None:
         if self.posicion not in ('aleatoria', 'fija'):
@@ -693,6 +699,16 @@ class Escenario:
                     'hasta el suelo antes de volar; encima de un obstaculo queda '
                     'inmovil.')
         self.viento.validar()
+        # Auditoria: dispersion.viento_no_estacionario es DESCRIPTIVO. El
+        # retardo advectivo lo activa el tipo de viento (una SerieViento con
+        # turbulencia), no este campo. Se exige que coincidan para que nadie lo
+        # cambie creyendo que apaga o enciende algo.
+        if self.dispersion.viento_no_estacionario != (self.viento.modelo != 'uniforme'):
+            raise ErrorDeConfiguracion(
+                f'mapa {self.id}: dispersion.viento_no_estacionario='
+                f'{self.dispersion.viento_no_estacionario} no coincide con '
+                f'viento.modelo={self.viento.modelo!r}. El campo es descriptivo: '
+                'lo que hace no estacionaria a la pluma es el modelo de viento.')
         self.fuente.validar(dominio)
         self.dispersion.validar()
         self.sensor.validar()
@@ -728,9 +744,9 @@ class Escenario:
         #
         # No se valida esa degradacion aqui porque no se deduce de la
         # configuracion: depende de la planta y solo se conoce midiendo
-        # (scripts/verificar_viento_uav.py). Es un dato que el Modulo 2 tiene que tener a la vista: el
-        # conjunto de acciones {N,S,E,O} NO produce desplazamientos iguales en
-        # las cuatro direcciones cuando hay viento.
+        # (scripts/verificar_viento_uav.py). Es un dato que el Modulo 2 tiene que tener a la vista: las
+        # acciones NO producen desplazamientos
+        # iguales en todas las direcciones cuando hay viento.
         if uav is not None and self.viento.aplicar_a_uav:
             # Cota por rafagas. Reemplaza a la cota NOMINAL anterior
             # (k*(u + v_max) < a_max), que queda subsumida: sin
@@ -820,7 +836,7 @@ def cargar_escenario(ruta, entorno: Optional[EntornoComun] = None) -> Escenario:
             },
             altura=float(f['altura']),
             rechazar_dentro_de_obstaculo=bool(
-                f.get('rechazar_dentro_de_obstaculo', False)),
+                f.get('rechazar_dentro_de_obstaculo', True)),
         ),
         dispersion=Dispersion(
             Q=float(d['Q']),
@@ -885,8 +901,9 @@ def occupancy_grid(escenario: Escenario, dominio: Dominio) -> np.ndarray:
 def componentes_conexas(escenario: Escenario, dominio: Dominio) -> Tuple[int, int]:
     """Cuenta componentes conexas de ``Omega_free`` y celdas libres totales.
 
-    Conectividad de 4 vecinos, coherente con la discretizacion de acciones
-    {N, S, E, O} sobre la grilla.
+    Conectividad de 4 vecinos. Con las 8 acciones sigue siendo la
+    correcta: las diagonales no cortan esquinas, asi que 4-conexo implica
+    alcanzable, y es la condicion mas exigente de las dos.
     """
     ocupada = occupancy_grid(escenario, dominio)
     libre = ~ocupada
@@ -957,6 +974,10 @@ class Protocolo:
     distancia_minima_inicio: float = 0.0
     #: Radios (m) > delta para la sensibilidad a posteriori.
     delta_sensibilidad: Tuple[float, ...] = ()
+    #: El entorno corta la corrida al entrar en delta (restriccion (ii) de la
+    #: Ec. 2). NO se lee del YAML: solo lo apaga el experimento adicional sin
+    #: corte, via :meth:`sin_corte`.
+    corte_al_llegar: bool = True
 
     def estrategia(self, id_estrategia: str) -> EstrategiaCfg:
         """La configuracion de una estrategia por su id."""
@@ -979,6 +1000,15 @@ class Protocolo:
         return dataclasses.replace(
             self, t_max=float(t_max),
             muestras_max=round(self.muestras_max * t_max / self.t_max))
+
+    def sin_corte(self) -> 'Protocolo':
+        """Copia del protocolo en que el entorno NO corta al entrar en delta.
+
+        Solo para el experimento adicional sin corte: la corrida
+        sigue hasta t_max y muestra que concluye la estrategia por si sola. El
+        exito por alcance se recalcula a posteriori con ``d_min <= delta``.
+        """
+        return dataclasses.replace(self, corte_al_llegar=False)
 
     def total_corridas_downwash(self, fase: str = 'formal') -> int:
         """Corridas del sub-experimento de downwash."""
@@ -1052,6 +1082,13 @@ class Protocolo:
         if list(self.delta_sensibilidad) != sorted(set(self.delta_sensibilidad)):
             raise ErrorDeConfiguracion(
                 'convergencia.delta_sensibilidad debe ser creciente y sin repetidos.')
+        # Auditoria: el runner guarda SIEMPRE las series (Registro). Estos
+        # campos son descriptivos; poner False no tendria efecto, asi que se
+        # rechaza en vez de ignorarlo en silencio.
+        if not (self.guardar_trayectoria and self.guardar_mediciones):
+            raise ErrorDeConfiguracion(
+                'registro.guardar_trayectoria y guardar_mediciones deben ser true: '
+                'el runner guarda siempre las series completas (reproducibilidad).')
         if self.formato not in ('csv_npz',):
             raise ErrorDeConfiguracion(f'registro.formato invalido: {self.formato!r}')
 

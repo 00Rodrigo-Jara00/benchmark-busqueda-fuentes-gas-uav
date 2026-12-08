@@ -153,7 +153,7 @@ class Observacion:
     #: Tiempo de simulacion transcurrido DESDE EL INICIO DE LA CORRIDA.
     t: float
     #: Muestras ``(t, z)`` que el sensor tomo a f_s DURANTE el tramo que acaba
-    #: de terminar (~20 por paso a 10 Hz). Decision del 2026-09-29: con solo
+    #: de terminar (~15-20 por paso a 10 Hz; mediana ~17 en la formal). Decision del 2026-09-29: con solo
     #: ``lectura`` el parametro f_s no afectaria a ningun algoritmo, y cada uno
     #: veria un ruido efectivo mayor que el que el sensor realmente permite.
     #: Cada estrategia decide como usarlas (promedio, maximo, verosimilitud).
@@ -235,6 +235,9 @@ class UAVEnv:
         #: Velocidad horizontal del UAV, estimada por diferencias sobre la
         #: trayectoria. La necesita el downwash.
         self._velocidad_uav: Tuple[float, float] = (0.0, 0.0)
+        #: Visualizacion opcional (:class:`tesis_sim.visualizacion.VisorGazebo`).
+        #: ``None`` en E6: solo la activa ``correr_corrida_e6.py --visual``.
+        self.visor = None
 
     # -- utilidades del escenario -------------------------------------------
 
@@ -262,18 +265,29 @@ class UAVEnv:
         La region valida es el tercio de barlovento: si la fuente se sorteara a
         sotavento, el contaminante saldria del dominio y la busqueda seria
         trivial o imposible.
+
+        Con ``fuente.rechazar_dentro_de_obstaculo`` (por defecto, y en los tres
+        mapas) se rechazan las celdas ocupadas por obstaculos BLOQUEANTES: alli
+        el UAV no puede llegar. Dentro de un obstaculo SOBREVOLABLE la fuente si
+        puede caer (0 / 6 / 13 de 90 instancias formales en los mapas 1/2/3):
+        es una fuente dentro de una estructura baja, que el UAV sobrevuela
+       . OJO: No cambiar esta regla: cambiaria la
+        instancia que genera cada semilla y la formal dejaria de reproducirse.
         """
         region = self.escenario.fuente.region_valida
         if self.escenario.fuente.posicion == 'fija':
             return tuple(float(c) for c in self.escenario.fuente.posicion_fija)
 
-        # Rechazo: la fuente no puede caer dentro de un obstaculo. Se acota el
-        # numero de intentos para que un YAML mal puesto falle rapido y con un
-        # mensaje claro, en vez de colgar el experimento.
+        # Rechazo: la fuente no puede caer dentro de un obstaculo BLOQUEANTE.
+        # Se acota el numero de intentos para que un YAML mal puesto falle
+        # rapido y con un mensaje claro, en vez de colgar el experimento.
         for _ in range(1000):
             x = float(rng.uniform(*region['x']))
             y = float(rng.uniform(*region['y']))
-            if self._punto_libre(x, y):
+            if not self.escenario.fuente.rechazar_dentro_de_obstaculo:
+                if self.dominio.contiene((x, y)):
+                    return (x, y)
+            elif self._punto_libre(x, y):
                 return (x, y)
         raise RuntimeError(
             f'mapa {self.escenario.id}: no se encontro posicion de fuente libre '
@@ -365,6 +379,10 @@ class UAVEnv:
         self._proxima_muestra = 0.0
         self._velocidad_uav = (0.0, 0.0)   # recien estabilizado: quieto
 
+        if self.visor is not None:
+            # Con el mundo pausado: no avanza el reloj ni toca la fisica.
+            self.visor.al_reiniciar(self)
+
         self._publicar_viento()
         return self._observar(registrar=True)
 
@@ -426,6 +444,9 @@ class UAVEnv:
         self._t_sim = t_sim
         self._avanzar_viento(self._t_sim)
         self.trayectoria.append((self._t_sim, x, y, z))
+        if self.visor is not None:
+            # Solo LEE el estado (pluma limpia, sin tocar el generador del sensor).
+            self.visor.al_tick(self, self._t_sim)
 
         # OJO: El muestreo va sobre una grilla FIJA de tiempo de simulacion
         # (multiplos de 1/f_s), no "una vez por iteracion del lazo". Si
@@ -507,7 +528,8 @@ class UAVEnv:
             muestras=tuple(self.mediciones[n_muestras_antes:]))
 
         distancia_fuente = math.dist(observacion.posicion[:2], self.fuente)
-        terminado = distancia_fuente <= self.protocolo.delta
+        terminado = (self.protocolo.corte_al_llegar
+                     and distancia_fuente <= self.protocolo.delta)
         truncado = (not terminado) and self._t_sim >= self.protocolo.t_max
         # Geocerca: un UAV a mas de GEOCERCA m fuera de Omega ya
         # no esta buscando nada; la planta perdio el control. Se corta y se

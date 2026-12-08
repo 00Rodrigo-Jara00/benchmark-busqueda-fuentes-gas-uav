@@ -30,7 +30,7 @@ from tesis_sim.config import (
 from tesis_sim.entorno import CARDINALES, Accion, UAVEnv
 from tesis_sim.estrategia import VistaMapa
 from tesis_sim.piloto import PilotoIdeal
-from tesis_sim.semillas import ClaveCorrida
+from tesis_sim.semillas import ClaveCorrida, derivar
 
 MAPAS = ['mapa_1.yaml', 'mapa_2.yaml', 'mapa_3.yaml']
 
@@ -450,7 +450,8 @@ def test_la_misma_clave_reproduce_la_corrida(comun, protocolo):
 def test_la_fuente_cae_en_la_region_valida_y_en_omega_free(nombre, comun,
                                                            protocolo):
     """Fuera de la region de barlovento la pluma saldria del dominio; dentro de
-    un obstaculo la fuente no seria alcanzable."""
+    un obstaculo BLOQUEANTE la fuente no seria alcanzable (dentro de uno
+    sobrevolable si puede caer)."""
     mapa_id = int(nombre[5])
     for rep in range(10):
         env = construir(nombre, comun, protocolo)
@@ -461,6 +462,58 @@ def test_la_fuente_cae_en_la_region_valida_y_en_omega_free(nombre, comun,
         assert region['y'][0] <= y <= region['y'][1]
         i, j = comun.dominio.celda_de((x, y))
         assert not env.ocupada[i, j]
+
+
+def _dentro_de_sobrevolable(env, x, y):
+    for o in env.escenario.obstaculos:
+        if o.bloquea_navegacion(env.dominio.altitud_vuelo):
+            continue
+        cx, cy = o.centro
+        if o.tipo == 'caja':
+            if abs(x - cx) <= o.dim[0] / 2 and abs(y - cy) <= o.dim[1] / 2:
+                return True
+        elif math.hypot(x - cx, y - cy) <= o.radio:
+            return True
+    return False
+
+
+@pytest.mark.parametrize('identificador, mapa, nivel, rep, esperada', [
+    # Dos fuentes de la formal (tabla de E6), una DENTRO de la caja sobrevolable
+    # de 5 m del Mapa 3 y otra DENTRO de la caja de 4 m del Mapa 2.
+    ('polilla', 3, 0, 8, (-21.41040482807849, -2.233049707996603)),
+    ('polilla', 2, 0, 1, (-18.629808035883556, 5.316167714880756)),
+])
+def test_la_regla_de_la_fuente_reproduce_la_formal(identificador, mapa, nivel, rep,
+                                                   esperada, comun, protocolo):
+    """La regla del sorteo (rechazar solo bloqueantes) fija la instancia de cada
+    semilla: si alguien la "arregla" para excluir tambien los sobrevolables,
+    la formal deja de reproducirse. Bit a bit contra la tabla de E6."""
+    env = construir(f'mapa_{mapa}.yaml', comun, protocolo)
+    k = ClaveCorrida(identificador, mapa, nivel, rep, 'formal')
+    fuente = env._sortear_fuente(derivar(protocolo.semilla_maestra, k).rng('fuente'))
+    assert fuente == esperada
+    assert _dentro_de_sobrevolable(env, *fuente)
+
+
+def test_rechazar_dentro_de_obstaculo_controla_el_sorteo(comun, protocolo):
+    """Con True (los tres mapas) nunca cae en un bloqueante; con False el
+    rechazo se apaga y, en el Mapa 3, alguna fuente cae en uno."""
+    import dataclasses
+    escenario = cargar_escenario('mapa_3.yaml', comun)
+    assert escenario.fuente.rechazar_dentro_de_obstaculo
+    sin_rechazo = dataclasses.replace(
+        escenario, fuente=dataclasses.replace(escenario.fuente,
+                                              rechazar_dentro_de_obstaculo=False))
+    con = UAVEnv(escenario, comun, protocolo, PilotoIdeal(2.0, 1.0))
+    sin = UAVEnv(sin_rechazo, comun, protocolo, PilotoIdeal(2.0, 1.0))
+    en_bloqueante = 0
+    for rep in range(200):
+        k = clave(rep=rep, mapa=3)
+        x, y = con._sortear_fuente(derivar(protocolo.semilla_maestra, k).rng('fuente'))
+        assert not con.ocupada[comun.dominio.celda_de((x, y))]
+        x, y = sin._sortear_fuente(derivar(protocolo.semilla_maestra, k).rng('fuente'))
+        en_bloqueante += bool(sin.ocupada[comun.dominio.celda_de((x, y))])
+    assert en_bloqueante > 0
 
 
 @pytest.mark.parametrize('nombre', MAPAS)

@@ -11,7 +11,8 @@ from collections import Counter
 import pytest
 
 from tesis_sim.config import cargar_entorno_comun, cargar_protocolo
-from tesis_sim.matriz import enumerar, reps_de_fase
+from tesis_sim.matriz import (enumerar, enumerar_downwash_niveles, enumerar_sin_corte,
+                              reps_de_fase)
 from tesis_sim.semillas import derivar
 
 
@@ -134,3 +135,40 @@ def test_fase_de_entrenamiento_no_es_de_e6(protocolo, entorno):
         enumerar(protocolo, 'entrenamiento', entorno)
     with pytest.raises(ValueError):
         reps_de_fase(protocolo, 'otra')
+
+
+def test_sin_corte_una_gemela_por_cada_principal(matrices, protocolo, entorno):
+    """Experimento adicional: las 1080 principales de la formal, con la
+    MISMA clave (mismas semillas), sin downwash y con otro identificador."""
+    gemelas = enumerar_sin_corte(protocolo, 'formal', entorno)
+    principales = [c for c in matrices['formal'] if not c.downwash]
+    assert len(gemelas) == len(principales) == 1080
+    assert [g.clave for g in gemelas] == [c.clave for c in principales]
+    assert all(g.sin_corte and not g.downwash for g in gemelas)
+    assert all(g.subexperimento == 'sin_corte' for g in gemelas)
+    assert all(g.identificador == c.identificador + '__sin_corte'
+               for g, c in zip(gemelas, principales))
+    todos = {c.identificador for c in matrices['formal']}
+    assert not todos & {g.identificador for g in gemelas}
+
+
+def test_downwash_niveles_completa_el_cruce_sin_tocar_la_formal(matrices, protocolo, entorno):
+    """Experimento adicional: 3 estrategias con sensor x 3 mapas x los 2
+    niveles que el sub-experimento no cubre x 30 = 540 gemelas, cada una con la
+    clave de una corrida PRINCIPAL de la formal y sin chocar con ningun
+    identificador de la formal."""
+    gemelas = enumerar_downwash_niveles(protocolo, 'formal', entorno)
+    assert len(gemelas) == 540
+    principales = {c.clave: c for c in matrices['formal'] if not c.downwash}
+    assert all(g.downwash and not g.sin_corte for g in gemelas)
+    assert all(g.clave in principales for g in gemelas)
+    assert {g.clave.nivel_ruido_idx for g in gemelas} == {1, 2}
+    assert {g.clave.estrategia for g in gemelas} == {
+        e.id for e in protocolo.estrategias if e.usa_sensor}
+    assert all(g.multiplicador_ruido == principales[g.clave].multiplicador_ruido
+               for g in gemelas)
+    assert not {g.identificador for g in gemelas} & {c.identificador
+                                                    for c in matrices['formal']}
+    # junto con las 270 de la formal, el cruce downwash x nivel queda completo
+    dw = [c for c in matrices['formal'] if c.downwash] + list(gemelas)
+    assert Counter(c.clave.nivel_ruido_idx for c in dw) == {0: 270, 1: 270, 2: 270}

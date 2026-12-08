@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="HumoSinProfundidad/">
+    <file>HumoSinProfundidad.qml</file>
+  </qresource>
+</RCC>

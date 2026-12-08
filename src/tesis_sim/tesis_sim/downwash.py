@@ -52,8 +52,9 @@ OJO: Tres propiedades que hay que tener presentes al leer los resultados
    y el efecto se reporta como ANALISIS DE SENSIBILIDAD, no como modelo
    validado.
 
-No hay componente vertical: el benchmark vuela a altitud constante (acciones
-{N,S,E,O}), asi que cualquier modelo basado en la velocidad vertical seria
+No hay componente vertical: el benchmark vuela a altitud constante (las 8
+acciones son horizontales), asi que cualquier modelo basado en la velocidad
+vertical seria
 inaplicable.
 """
 from __future__ import annotations

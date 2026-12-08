@@ -96,8 +96,10 @@ fuente:
     x: [-25.0, -5.0]
     y: [-25.0, 25.0]
   altura: 0.0                 # ver fundamento en mapa_1.yaml (sesion 5)
-  # La fuente no puede caer dentro de un obstaculo: se re-sortea con la misma
-  # semilla de escenario hasta obtener una posicion en Omega_free.
+  # La fuente no puede caer dentro de un obstaculo BLOQUEANTE: se re-sortea con
+  # la misma semilla de escenario hasta obtener una posicion en Omega_free. SI
+  # puede caer dentro de un obstaculo SOBREVOLABLE (una estructura baja que el
+  # UAV sobrevuela): caso admitido, ver bitacora s26 (tema 3).
   rechazar_dentro_de_obstaculo: true
 
 dispersion:

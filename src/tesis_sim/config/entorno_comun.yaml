@@ -66,11 +66,16 @@ uav:
   # Ver bitacora sesion 2, hallazgo no trivial.
   tiene_watchdog: false
 
-  # PENDIENTE DE CALIBRAR (paso 6 del roadmap E3, al escribir UAVEnv):
-  # estos limites acotan la capa de decision holonomica y deben fijarse
-  # midiendo la respuesta real de la planta, no asumiendolos.
-  velocidad_max_horizontal: 2.0   # m/s   <- PROVISIONAL
-  velocidad_max_vertical: 1.0     # m/s   <- PROVISIONAL
+  # CONGELADOS (decision de Rodrigo, 2026-10-31; bitacora s26 §13). Topes de
+  # la velocidad que el lazo de posicion le pide al X3. Justificacion: cumplen
+  # la cota de resolubilidad por rafagas (5 / 17 / 42 % del presupuesto de
+  # aceleracion, mapa_N.yaml); dan ~15-20 lecturas del sensor por celda de 2 m;
+  # estan en el rango moderado que se usa al volar sensores quimicos (respuesta
+  # lenta); y t_max = 300 s se calibro con ellos (un paso = una celda, asi que la
+  # velocidad y t_max fijan juntos el presupuesto de pasos). Con ellos corrieron
+  # la piloto, la formal y el entrenamiento del DQN. Fijados por test.
+  velocidad_max_horizontal: 2.0   # m/s   CONGELADO
+  velocidad_max_vertical: 1.0     # m/s   CONGELADO (vuelo a altitud fija)
 
   # DOWNWASH (decision del 2026-09-05; implementado en la sesion 11).
   # Atenuacion de la lectura por la estela de los rotores:
@@ -111,8 +116,9 @@ simulacion:
   # temporalmente y regenerar los mundos; no comitear ese cambio.
   rtf_objetivo: 0.0
 
-  # Los experimentos formales corren headless (`ign gazebo -s -r`) para no
-  # contaminar la metrica de costo computacional con el render de la GUI.
+  # Los experimentos formales corren headless y PAUSADOS (`ign gazebo -s`, sin
+  # -r: el piloto avanza la fisica en lock-step) para no contaminar la metrica
+  # de costo computacional con el render de la GUI.
   headless_en_experimentos: true
 
   # NO usar el servicio WorldControl reset para volver a estado limpio: deja a

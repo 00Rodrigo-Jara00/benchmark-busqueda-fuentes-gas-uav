@@ -60,12 +60,15 @@ __all__ = [
 
 def crear_entorno(corrida: Corrida, comun: EntornoComun, protocolo: Protocolo,
                   piloto) -> UAVEnv:
-    """``UAVEnv`` con las condiciones de la corrida (mapa, ruido, downwash)."""
+    """``UAVEnv`` con las condiciones de la corrida (mapa, ruido, downwash y,
+    en el experimento adicional, sin corte al entrar en delta)."""
     escenario = cargar_escenario(corrida.mapa_yaml, comun)
     if escenario.id != corrida.clave.mapa_id:
         raise ValueError(
             f'{corrida.mapa_yaml} declara mapa.id = {escenario.id}, pero la '
             f'corrida es del mapa {corrida.clave.mapa_id}.')
+    if corrida.sin_corte:
+        protocolo = protocolo.sin_corte()
     return UAVEnv(escenario, comun, protocolo, piloto,
                   multiplicador_ruido=corrida.multiplicador_ruido,
                   aplicar_downwash=corrida.downwash)
@@ -75,7 +78,8 @@ def ejecutar(corrida: Corrida, env: UAVEnv, protocolo: Protocolo):
     """Corre la corrida sobre ``env``. Devuelve ``(episodio, estrategia)``."""
     if env.multiplicador_ruido != corrida.multiplicador_ruido \
             or env.aplicar_downwash != corrida.downwash \
-            or env.escenario.id != corrida.clave.mapa_id:
+            or env.escenario.id != corrida.clave.mapa_id \
+            or env.protocolo.corte_al_llegar == corrida.sin_corte:
         raise ValueError(
             f'el entorno no corresponde a {corrida.identificador}: '
             'usar crear_entorno().')

@@ -17,7 +17,7 @@ import pytest
 from tesis_sim.config import ErrorDeConfiguracion, cargar_entorno_comun, cargar_protocolo
 from tesis_sim.entorno import Observacion
 from tesis_sim.episodio import Episodio
-from tesis_sim.matriz import enumerar
+from tesis_sim.matriz import enumerar, enumerar_sin_corte
 from tesis_sim.piloto import PilotoIdeal
 from tesis_sim.runner import (
     ErrorDeManifiesto,
@@ -104,6 +104,50 @@ def test_entorno_equivocado_se_rechaza(piloto_matriz, comun, protocolo):
     env = crear_entorno(principal, comun, protocolo, piloto(comun))
     with pytest.raises(ValueError):
         ejecutar(gemela, env, protocolo)
+
+
+# -- experimento adicional sin corte --------------------------------------
+
+@pytest.fixture(scope='module')
+def sin_corte_matriz(protocolo, comun):
+    return {c.identificador: c for c in enumerar_sin_corte(protocolo, 'piloto', comun)}
+
+
+@pytest.mark.parametrize('identificador', [
+    'piloto__mapa1__ruido0__lawnmower__rep001',
+    'piloto__mapa2__ruido0__random_walk__rep000',
+])
+def test_sin_corte_es_la_principal_hasta_llegar_y_sigue_hasta_t_max(
+        identificador, piloto_matriz, sin_corte_matriz, comun, protocolo):
+    """La gemela sin corte vuela lo MISMO que la principal hasta el primer
+    ingreso en delta (mismas semillas, mismo codigo) y despues sigue hasta
+    t_max. El alcance se recupera a posteriori con d_min <= delta."""
+    _, env_p, ep_p, _ = correr(identificador, piloto_matriz, comun, protocolo)
+    _, env_s, ep_s, _ = correr(identificador + '__sin_corte',
+                               sin_corte_matriz, comun, protocolo)
+    assert env_p.protocolo.corte_al_llegar and not env_s.protocolo.corte_al_llegar
+    assert not ep_s.exito and ep_s.truncado
+    assert ep_s.t_final >= protocolo.t_max
+    n = len(ep_p.acciones)
+    assert ep_s.acciones[:n] == ep_p.acciones
+    assert env_s.trayectoria[:len(env_p.trayectoria)] == env_p.trayectoria
+    s = sensibilidad_delta(ep_s, (protocolo.delta,), env_s.trayectoria)
+    assert s['exito_3m'] == ep_p.exito
+    if ep_p.exito:
+        assert s['t_3m'] == ep_p.t_loc
+        assert len(ep_s.acciones) > n
+
+
+def test_sin_corte_entorno_con_corte_se_rechaza(piloto_matriz, sin_corte_matriz,
+                                                 comun, protocolo):
+    principal = piloto_matriz['piloto__mapa1__ruido0__polilla__rep000']
+    gemela = sin_corte_matriz['piloto__mapa1__ruido0__polilla__rep000__sin_corte']
+    env = crear_entorno(principal, comun, protocolo, piloto(comun))
+    with pytest.raises(ValueError):
+        ejecutar(gemela, env, protocolo)
+    env = crear_entorno(gemela, comun, protocolo, piloto(comun))
+    with pytest.raises(ValueError):
+        ejecutar(principal, env, protocolo)
 
 
 # -- sensibilidad a delta -----------------------------------------------------

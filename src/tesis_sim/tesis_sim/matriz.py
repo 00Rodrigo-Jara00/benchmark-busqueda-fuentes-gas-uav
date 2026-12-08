@@ -27,7 +27,7 @@ mismo en ambos casos porque cada corrida levanta un Gazebo nuevo.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional, Tuple
 
 from tesis_sim.config import (
@@ -38,7 +38,8 @@ from tesis_sim.config import (
 )
 from tesis_sim.semillas import FASES, ClaveCorrida
 
-__all__ = ['Corrida', 'enumerar', 'reps_de_fase']
+__all__ = ['Corrida', 'enumerar', 'enumerar_downwash_niveles', 'enumerar_sin_corte',
+           'reps_de_fase']
 
 #: Fases que forman parte de E6. ``entrenamiento`` es solo del DQN.
 FASES_E6: Tuple[str, ...] = ('piloto', 'formal')
@@ -55,6 +56,9 @@ class Corrida:
     multiplicador_ruido: float
     #: Sub-experimento de downwash (gemela de la corrida sin el).
     downwash: bool = False
+    #: Experimento adicional SIN CORTE: gemela de una corrida
+    #: principal en que el entorno no corta al entrar en delta.
+    sin_corte: bool = False
 
     @property
     def identificador(self) -> str:
@@ -63,11 +67,14 @@ class Corrida:
         La gemela con downwash comparte la clave (y las semillas) con la
         corrida principal: el sufijo es lo unico que las distingue.
         """
-        sufijo = '__downwash' if self.downwash else ''
+        sufijo = ('__downwash' if self.downwash else '') \
+            + ('__sin_corte' if self.sin_corte else '')
         return self.clave.identificador + sufijo
 
     @property
     def subexperimento(self) -> str:
+        if self.sin_corte:
+            return 'sin_corte'
         return 'downwash' if self.downwash else 'principal'
 
 
@@ -115,3 +122,32 @@ def enumerar(protocolo: Protocolo, fase: str,
                         multiplicador_ruido=multiplicadores[nivel],
                         downwash=True))
     return tuple(corridas)
+
+
+def enumerar_sin_corte(protocolo: Protocolo, fase: str,
+                       entorno: Optional[EntornoComun] = None) -> Tuple[Corrida, ...]:
+    """Experimento adicional sin corte: una gemela por cada
+    corrida PRINCIPAL de la fase (sin las de downwash), con la MISMA clave y
+    por lo tanto las mismas semillas. Hasta el primer ingreso en delta la
+    trayectoria debe ser identica bit a bit a la de la principal; eso se
+    verifica en el analisis (``scripts/analizar_sin_corte.py``)."""
+    return tuple(replace(c, sin_corte=True)
+                 for c in enumerar(protocolo, fase, entorno, incluir_downwash=False))
+
+
+def enumerar_downwash_niveles(protocolo: Protocolo, fase: str,
+                              entorno: Optional[EntornoComun] = None
+                              ) -> Tuple[Corrida, ...]:
+    """Experimento adicional: gemelas con downwash en los
+    niveles de ruido que el sub-experimento del protocolo NO cubre (hoy ×2,5 y
+    ×5). Cada una comparte clave y semillas con su corrida PRINCIPAL del mismo
+    nivel, que ya esta en la formal: misma instancia, solo cambia el downwash.
+    Las estrategias, las mismas que el sub-experimento (solo con sensor)."""
+    multiplicadores = protocolo.multiplicadores_ruido
+    ya_cubiertos = {multiplicadores.index(m) for m in protocolo.downwash_niveles}
+    con_sensor = {e.id for e in protocolo.estrategias
+                  if e.usa_sensor or not protocolo.downwash_solo_con_sensor}
+    return tuple(replace(c, downwash=True)
+                 for c in enumerar(protocolo, fase, entorno, incluir_downwash=False)
+                 if c.clave.estrategia in con_sensor
+                 and c.clave.nivel_ruido_idx not in ya_cubiertos)

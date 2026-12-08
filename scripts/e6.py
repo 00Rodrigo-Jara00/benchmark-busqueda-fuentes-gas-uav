@@ -13,6 +13,8 @@ Uso (con el entorno cargado; ``scripts/e6.sh`` lo carga solo):
     python3 scripts/e6.py --fase piloto
     python3 scripts/e6.py --fase piloto --reps 1 --salida resultados/e6_prueba
     python3 scripts/e6.py --fase piloto --limite 10      # corta tras 10 corridas
+    python3 scripts/e6.py --fase formal --sin-corte      # experimento adicional
+    python3 scripts/e6.py --fase formal --downwash-niveles   # experimento adicional
 
 Se puede interrumpir en cualquier momento (Ctrl-C, corte de luz): al volver a
 lanzarlo sigue donde quedo. La corrida que estaba a medias se repite entera.
@@ -29,7 +31,7 @@ import time
 from pathlib import Path
 
 from tesis_sim.config import cargar_entorno_comun, cargar_protocolo
-from tesis_sim.matriz import enumerar
+from tesis_sim.matriz import enumerar, enumerar_downwash_niveles, enumerar_sin_corte
 from tesis_sim.puente import puentes_vivos
 from tesis_sim.runner import ErrorDeManifiesto, Registro, manifiesto
 
@@ -94,6 +96,16 @@ def main() -> None:
                     help='solo las primeras N repeticiones (prueba de aceptacion)')
     ap.add_argument('--limite', type=int, default=None,
                     help='detenerse tras N corridas nuevas (simula una interrupcion)')
+    ap.add_argument('--sin-corte', action='store_true',
+                    help='experimento adicional SIN CORTE: gemelas '
+                         'de las corridas principales que no se detienen al '
+                         'entrar en delta; por defecto en <resultados>/e7_sin_corte')
+    ap.add_argument('--downwash-niveles', action='store_true',
+                    help='experimento adicional: gemelas con '
+                         'downwash en los niveles de ruido que el protocolo no '
+                         'cubre; por defecto en <resultados>/e7_downwash_niveles')
+    ap.add_argument('--estrategias', nargs='+', default=None,
+                    help='solo estas estrategias (p. ej. el sin corte del KLD solo)')
     ap.add_argument('--forzar', action='store_true',
                     help='reanudar aunque el manifiesto haya cambiado (queda anotado)')
     args = ap.parse_args()
@@ -111,12 +123,21 @@ def main() -> None:
 
     comun = cargar_entorno_comun()
     protocolo = cargar_protocolo('protocolo.yaml', comun)
-    raiz = args.salida or REPO / protocolo.directorio_resultados / 'e6'
+    if args.sin_corte and args.downwash_niveles:
+        sys.exit('FALLO: --sin-corte y --downwash-niveles son experimentos distintos.')
+    experimento = ('sin_corte' if args.sin_corte
+                   else 'downwash_niveles' if args.downwash_niveles else 'e6')
+    defecto = 'e6' if experimento == 'e6' else f'e7_{experimento}'
+    raiz = args.salida or REPO / protocolo.directorio_resultados / defecto
+    if experimento != 'e6' and (raiz / args.fase).resolve() == \
+            (REPO / protocolo.directorio_resultados / 'e6' / args.fase).resolve():
+        sys.exit('FALLO: un experimento adicional no puede escribir en la tabla de E6.')
     registro = Registro(raiz, args.fase)
     dir_modelos = Path(protocolo.estrategia('dqn').params['directorio_modelos'])
     if not dir_modelos.is_absolute():
         dir_modelos = REPO / dir_modelos
     actual = manifiesto(protocolo, REPO, dir_modelos)
+    actual['experimento'] = experimento
     if args.fase == 'formal' and actual['git_sucio'] and not args.forzar:
         # La prueba de aceptacion corrio con cambios sin commitear: el
         # commit del manifiesto no describia exactamente el codigo. En la
@@ -128,9 +149,13 @@ def main() -> None:
     except ErrorDeManifiesto as e:
         sys.exit(f'FALLO: {e}')
 
-    corridas = enumerar(protocolo, args.fase, comun)
+    corridas = {'e6': enumerar, 'sin_corte': enumerar_sin_corte,
+                'downwash_niveles': enumerar_downwash_niveles}[experimento](
+        protocolo, args.fase, comun)
     if args.reps is not None:
         corridas = tuple(c for c in corridas if c.clave.repeticion < args.reps)
+    if args.estrategias is not None:
+        corridas = tuple(c for c in corridas if c.clave.estrategia in args.estrategias)
     hechas = registro.hechas()
     pendientes = [c for c in corridas if c.identificador not in hechas]
     log = registro.dir / 'e6.log'
@@ -151,7 +176,8 @@ def main() -> None:
             hijo = subprocess.run(
                 [sys.executable, str(REPO / 'scripts' / 'correr_corrida_e6.py'),
                  '--fase', args.fase, '--id', corrida.identificador,
-                 '--salida', str(raiz)],
+                 '--salida', str(raiz)]
+                + ([f'--{experimento.replace("_", "-")}'] if experimento != 'e6' else []),
                 cwd=REPO, capture_output=True, text=True, timeout=TOPE_CORRIDA)
             ok = hijo.returncode == 0
             salida = (hijo.stdout.strip().splitlines() or [''])[-1]

@@ -44,6 +44,35 @@ install(
   DESTINATION share/${PROJECT_NAME}
 )
 
+# Plugin de la GUI de Gazebo que apaga la escritura de profundidad del humo
+#: sin el, las esquinas transparentes de cada
+# bocanada tapan la pluma dibujada detras ("recuadro vacio"). Solo GUI.
+# OJO: CMP0100: sin el, AUTOMOC ignora los .hh y falta el codigo de Q_OBJECT
+# (al cargar: "undefined symbol: typeinfo for tesis::HumoSinProfundidad").
+cmake_policy(SET CMP0100 NEW)
+find_package(ignition-gui6 REQUIRED)
+find_package(ignition-rendering6 REQUIRED COMPONENTS ogre2)
+find_package(ignition-plugin1 REQUIRED COMPONENTS register)
+find_package(Qt5 REQUIRED COMPONENTS Core Quick QuickControls2)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+add_library(HumoSinProfundidad SHARED
+  gui/humo_sin_profundidad/HumoSinProfundidad.cc
+  gui/humo_sin_profundidad/HumoSinProfundidad.hh
+  gui/humo_sin_profundidad/HumoSinProfundidad.qrc)
+target_compile_features(HumoSinProfundidad PUBLIC cxx_std_17)
+target_include_directories(HumoSinProfundidad PRIVATE
+  /usr/include/OGRE-Next /usr/include/OGRE-Next/Hlms/Common)
+target_link_libraries(HumoSinProfundidad
+  ignition-gui6::ignition-gui6
+  ignition-rendering6::ignition-rendering6
+  ignition-rendering6::ignition-rendering6-ogre2
+  ignition-plugin1::register
+  OgreNextMain)
+# Ruta para IGN_GUI_PLUGIN_PATH: <install>/lib/tesis_worlds/gui_plugins
+install(TARGETS HumoSinProfundidad
+  LIBRARY DESTINATION lib/${PROJECT_NAME}/gui_plugins)
+
 # Expone <install>/share/tesis_worlds al buscador de recursos de Ignition.
 ament_environment_hooks("${CMAKE_CURRENT_SOURCE_DIR}/hooks/resource_paths.dsv.in")
 

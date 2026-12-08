@@ -574,3 +574,36 @@ def test_distancia_fuera_de_omega(entorno):
     assert dom.distancia_fuera((x_max + 3.0, 0.0)) == pytest.approx(3.0)
     assert dom.distancia_fuera((0.0, y_min - 359.0)) == pytest.approx(359.0)
     assert dom.distancia_fuera((x_min - 3.0, y_max + 4.0)) == pytest.approx(5.0)
+
+
+def test_el_corte_al_llegar_viene_encendido_y_no_se_lee_del_yaml():
+    """La formal corta al entrar en delta (restriccion (ii) de la Ec. 2). Solo
+    el experimento adicional lo apaga, y por codigo, no por YAML."""
+    comun = cargar_entorno_comun()
+    protocolo = cargar_protocolo('protocolo.yaml', comun)
+    assert protocolo.corte_al_llegar is True
+    sin = protocolo.sin_corte()
+    assert sin.corte_al_llegar is False
+    assert dataclasses.replace(sin, corte_al_llegar=True) == protocolo
+
+
+def test_los_campos_descriptivos_no_se_pueden_contradecir():
+    """Auditoria: viento_no_estacionario y guardar_* no controlan nada; si
+    se cambian, la configuracion se rechaza en vez de ignorarlos en silencio."""
+    comun = cargar_entorno_comun()
+    esc = cargar_escenario('mapa_2.yaml', comun)
+    mal = dataclasses.replace(
+        esc, dispersion=dataclasses.replace(esc.dispersion, viento_no_estacionario=False))
+    with pytest.raises(ErrorDeConfiguracion):
+        mal.validar(comun.dominio)
+    protocolo = cargar_protocolo('protocolo.yaml', comun)
+    for campo in ('guardar_trayectoria', 'guardar_mediciones'):
+        with pytest.raises(ErrorDeConfiguracion):
+            dataclasses.replace(protocolo, **{campo: False}).validar(comun.dominio)
+
+
+def test_velocidades_maximas_congeladas(entorno):
+    """Decision del autor: 2,0 / 1,0 m/s, con los que corrieron la
+    piloto, la formal y el entrenamiento del DQN. Cambiarlos invalida todo."""
+    assert entorno.uav.velocidad_max_horizontal == 2.0
+    assert entorno.uav.velocidad_max_vertical == 1.0
