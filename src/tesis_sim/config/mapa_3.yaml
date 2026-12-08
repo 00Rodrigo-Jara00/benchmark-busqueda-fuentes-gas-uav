@@ -1,0 +1,135 @@
+# =============================================================================
+# MAPA 3 — Escenario mas adverso
+#
+# Propuesta, seccion 5.1: "se maximizan simultaneamente las perturbaciones
+# ambientales consideradas, como lo serian la ALTA DENSIDAD DE OBSTACULOS, el
+# VIENTO VARIABLE Y TURBULENTO que distorsiona significativamente la forma de
+# la pluma y el RUIDO ELEVADO sobre la señal del sensor quimico virtual."
+#
+# Disenado para revelar los limites operacionales de cada familia algoritmica.
+# Solo se documenta lo que DIFIERE; el fundamento comun esta en mapa_1.yaml.
+# =============================================================================
+
+esquema_version: 1
+
+mapa:
+  id: 3
+  nombre: "adverso"
+  descripcion: "Alta densidad de obstaculos, viento turbulento, ruido elevado."
+  mundo_sdf: "mapa_3.sdf"     # generado por scripts/generar_mundos.py (sesion 9)
+
+obstaculos:
+  densidad_objetivo: 0.12     # 12% de Lx*Ly = 432 m^2
+
+  # VALIDADO en config.py y test_config.py: (a) que no haya solapamiento
+  # entre obstaculos, (b) que Omega_free siga siendo CONEXO — a esta densidad
+  # es facil crear bolsillos inalcanzables, lo que invalidaria la metrica de cobertura de
+  # muestreo (Ec. 8) al inflar artificialmente |C_free| con celdas a las que
+  # ningun algoritmo puede llegar. La validacion vive en config.py.
+  lista:
+    - {tipo: caja,     centro: [-15.0,  10.0], dim: [6.0, 4.0],  altura: 12.0}
+    - {tipo: caja,     centro: [ 12.0,  -8.0], dim: [5.0, 5.0],  altura: 12.0}
+    - {tipo: cilindro, centro: [  5.0,  18.0], radio: 2.5,       altura: 12.0}
+    - {tipo: caja,     centro: [-18.0, -12.0], dim: [8.0, 6.0],  altura: 12.0}
+    - {tipo: caja,     centro: [ 20.0,  14.0], dim: [7.0, 5.0],  altura: 12.0}
+    - {tipo: cilindro, centro: [ -2.0, -20.0], radio: 3.5,       altura: 12.0}
+    - {tipo: caja,     centro: [  0.0,   2.0], dim: [6.0, 5.0],  altura: 12.0}
+    - {tipo: caja,     centro: [-24.0,  20.0], dim: [9.0, 5.0],  altura: 12.0}
+    - {tipo: caja,     centro: [ 22.0, -20.0], dim: [6.0, 6.0],  altura: 12.0}
+    - {tipo: cilindro, centro: [ 10.0,   8.0], radio: 4.0,       altura: 12.0}
+    - {tipo: caja,     centro: [ -8.0,  22.0], dim: [10.0, 4.0], altura: 12.0}
+    - {tipo: caja,     centro: [ -6.0, -26.0], dim: [7.0, 6.0],  altura: 12.0}
+
+    # --- OBSTACULOS SOBREVOLABLES (sesion 9) ---
+    # Mas bajos que la altitud de vuelo: el UAV pasa por encima. Fundamento
+    # completo en mapa_2.yaml. NO cuentan en rho_obs, Omega_free ni |C_free|,
+    # asi que no alteran la densidad objetivo declarada arriba.
+    #
+    # El Mapa 3 lleva uno mas y mas grande que el Mapa 2, coherente con que sea
+    # el escenario mas hostil: aqui la senal maxima alcanzable es de apenas
+    # 4.3 sigma (sesion 7) y cualquier perturbacion extra de la pluma pesa mas.
+    - {tipo: caja,     centro: [-22.0,  -4.0], dim: [8.0, 8.0],  altura: 5.0}
+    - {tipo: cilindro, centro: [-12.0,  14.0], radio: 4.5,       altura: 7.0}
+    - {tipo: caja,     centro: [ -2.0, -10.0], dim: [9.0, 6.0],  altura: 3.0}
+
+viento:
+  modelo: turbulento
+  u: 6.0                      # m/s (triplica el Mapa 1)
+  direccion: 0.0
+  turbulencia:
+    sigma_u: 1.5              # m/s, 25% de la magnitud media
+    sigma_direccion: 0.30     # rad (~17 grados)
+    tau_correlacion: 2.0      # s, correlacion corta => cambios bruscos
+  aplicar_a_uav: true
+
+  # k del plugin WindEffects. Criterio completo documentado en mapa_1.yaml:
+  # k = 0.02305 * u, que iguala el arrastre cuadratico real a la velocidad
+  # NOMINAL de viento de este mapa.
+  #
+  # Mapa 3: u = 6.0 m/s  =>  k = 0.02305 * 6.0 = 0.1383  ->  0.138
+  #
+  # ⚠️ ES EL CASO CRITICO DEL BENCHMARK. Cota de resolubilidad por rafagas
+  # (sesion 11, validada en config.py), con a_max = 4,0 m/s^2:
+  #     0.138 * (u_p99 10.32 + 2.0) = 1.700 m/s^2 <= 0,5 * 4,0 = 2,0 m/s^2
+  # o sea el 43% del presupuesto. Pasa, pero con poco margen. Si alguna vez se
+  # sube el viento o la turbulencia del Mapa 3, o se baja
+  # <maximumLinearAcceleration>, hay que rehacer esta cuenta: durante las
+  # rafagas que la violen el UAV PIERDE AUTORIDAD y ninguna estrategia controla
+  # su trayectoria — un piso artificial que arruinaria la comparacion en vez
+  # de hacerla dificil. (Con la cota nominal de las sesiones 8-10 y a_max 2,0
+  # el Mapa 3 "pasaba" y sin embargo las rafagas lo hacian involable: bitacora
+  # sesion 11, §7.)
+  k_arrastre_uav: 0.138       # s^-1
+
+fuente:
+  posicion: aleatoria
+  posicion_fija: [0.0, 0.0]
+  region_valida:
+    x: [-25.0, -5.0]
+    y: [-25.0, 25.0]
+  altura: 0.0                 # ver fundamento en mapa_1.yaml (sesion 5)
+  rechazar_dentro_de_obstaculo: true
+
+dispersion:
+  Q: 1.0
+  sigma_y: {a: 0.22, b: 0.90}
+  sigma_z: {a: 0.20, b: 1.10}
+  c_minima: 1.0e-9
+  reflexion_suelo: true       # invariante entre mapas, ver mapa_1.yaml
+
+  # >>> RIESGO DE DISEÑO detectado en la sesion 5, a validar en el piloto <<<
+  # Sin obstaculos ni sombra quimica, este mapa ya deja solo un 4-6% del dominio
+  # por encima del umbral de deteccion de 3*sigma_n (contra 27% del Mapa 1),
+  # unicamente por efecto de sigma_n = 20%. Al agregar rho_obs = 12% y la sombra
+  # quimica, la fraccion detectable cae aun mas.
+  #
+  # El riesgo NO es que el mapa sea dificil — se quiere que lo sea — sino un
+  # EFECTO PISO: si las seis estrategias fracasan casi siempre, el Mapa 3 deja
+  # de discriminar entre familias y no aporta poder estadistico al contraste,
+  # que es justamente lo que la hipotesis afirma que el marco puede hacer.
+  #
+  # Se deja tal cual y se decide con datos en la fase piloto (5 reps): si la
+  # tasa de exito conjunta cae por debajo de ~10%, hay que relajar sigma_n o
+  # t_max en este escenario. Registrar la decision, no ajustarla en silencio.
+  viento_no_estacionario: true
+  sombra_por_obstaculos:
+    activo: true
+    metodo: estela_viento
+    atenuacion: 0.15
+    longitud_estela: 6.0
+  # Ver la nota de EXTENSION DE MODELO en mapa_2.yaml: aplica igual aqui, y con
+  # mas peso, porque a esta densidad de obstaculos y turbulencia el
+  # apartamiento respecto de la Ecuacion 7 es maximo. El retardo advectivo pesa
+  # todavia mas que en el Mapa 2: aqui tau_correlacion = 2 s contra 10 s de
+  # transito, de modo que la correlacion entre el viento actual y el que emitio
+  # la pluma a 30 m es apenas 0,08 — la cola de la pluma es, en la practica,
+  # independiente del viento que el UAV siente en ese instante.
+
+sensor:
+  ruido:
+    modo: relativo
+    sigma_n: 0.20             # 20% (10x el Mapa 1) — ruido elevado
+    c_referencia: auto
+    punto_referencia_downwind: 30.0
+  f_s: 10.0
+  satura_en_cero: true

@@ -1,0 +1,62 @@
+# =============================================================================
+# Puente ROS 2 <-> Ignition Gazebo para el X3.
+#
+# OJO: POR QUE LA FORMA YAML Y NO LOS ARGUMENTOS SUELTOS
+# ====================================================
+# La forma corta del puente
+#     ros2 run ros_gz_bridge parameter_bridge "/X3/enable@std_msgs/msg/Bool]..."
+# usa EL MISMO nombre de topico de los dos lados. Eso no sirve aca, porque
+# MulticopterVelocityControl arma sus topicos a mano como
+# robotNamespace + "/" + subTopic, es decir SIN barra inicial:
+#
+#     X3/gazebo/command/twist        <- lo que el plugin escucha
+#     /X3/gazebo/command/twist       <- lo que crea la forma corta del puente
+#
+# Son topicos DISTINTOS y no se conectan. El puente arranca sin error, los
+# mensajes salen, y el UAV no se mueve: otra falla silenciosa del mismo tipo
+# que las del controlador de velocidad.
+#
+# La forma YAML permite nombrar cada lado por separado (`ros_topic_name` y
+# `gz_topic_name`), que es la unica manera de cerrar el circuito.
+#
+# Verificado en Gazebo: comandando 2 m/s por /X3/cmd_vel el X3 avanzo de
+# x=25 a x=41 m.
+#
+# NOTA DE ALCANCE: este archivo es el minimo necesario para la demo del zigzag,
+# no el puente formal del paso 6 del roadmap (que ademas necesita el launch, el
+# reloj, y los topicos del sensor). Se deja en el repositorio porque ya esta
+# verificado y porque ahorra rehacer el reconocimiento.
+#
+# Uso:
+#   ros2 run ros_gz_bridge parameter_bridge --ros-args \
+#     -p config_file:=<ruta>/bridge_x3.yaml
+# =============================================================================
+
+# --- Comandos: ROS -> Gazebo -------------------------------------------------
+
+# Velocidad comandada al controlador del multirrotor.
+# OJO: El controlador NACE DESHABILITADO: ignora esto hasta recibir true en enable.
+# OJO: Y no tiene watchdog: mantiene el ultimo comando indefinidamente si dejan de
+#    llegar mensajes. Hay que publicar cero al terminar.
+- ros_topic_name: "/X3/cmd_vel"
+  gz_topic_name: "X3/gazebo/command/twist"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  gz_type_name: "ignition.msgs.Twist"
+  direction: ROS_TO_GZ
+
+# Habilitacion del controlador. Publicar true al inicio de cada corrida.
+- ros_topic_name: "/X3/enable"
+  gz_topic_name: "X3/enable"
+  ros_type_name: "std_msgs/msg/Bool"
+  gz_type_name: "ignition.msgs.Boolean"
+  direction: ROS_TO_GZ
+
+# --- Estado: Gazebo -> ROS ---------------------------------------------------
+
+# Odometria del fuselaje. OdometryPublisher SI usa scope de modelo automatico,
+# de modo que aca los dos nombres coinciden y ambos llevan barra inicial.
+- ros_topic_name: "/model/X3/odometry"
+  gz_topic_name: "/model/X3/odometry"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "ignition.msgs.Odometry"
+  direction: GZ_TO_ROS

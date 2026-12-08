@@ -1,0 +1,387 @@
+<?xml version="1.0" ?>
+<!--
+  ===========================================================================
+  MAPA_2 — GENERADO AUTOMATICAMENTE. NO EDITAR A MANO.
+  ===========================================================================
+  Fuente de verdad: src/tesis_sim/config/mapa_2.yaml
+  Generador:        scripts/generar_mundos.py
+
+  Cualquier edicion manual de este archivo se pierde en la proxima generacion,
+  y ademas hace fallar el test que verifica que el repositorio este al dia
+  (test/test_mundos.py). Si necesitas cambiar algo:
+
+    - un parametro del escenario  -> editalo en el YAML y regenera
+    - la planta del UAV o la
+      estructura del mundo        -> editalo en scripts/generar_mundos.py
+
+  Escenario: intermedio — Obstaculos de densidad moderada, viento con rafagas, ruido medio.
+  ===========================================================================
+-->
+<sdf version="1.6">
+  <world name="mapa_2">
+
+    <physics name="paso_fijo" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>0</real_time_factor>
+    </physics>
+
+    <plugin filename="ignition-gazebo-physics-system"
+            name="ignition::gazebo::systems::Physics"></plugin>
+    <plugin filename="ignition-gazebo-user-commands-system"
+            name="ignition::gazebo::systems::UserCommands"></plugin>
+    <plugin filename="ignition-gazebo-scene-broadcaster-system"
+            name="ignition::gazebo::systems::SceneBroadcaster"></plugin>
+
+    <!-- ===================================================================
+         VIENTO — u = 4 m/s, direccion 0 rad
+         =================================================================== -->
+    <wind>
+      <linear_velocity>4 0 0</linear_velocity>
+    </wind>
+
+    <plugin filename="ignition-gazebo-wind-effects-system"
+            name="gz::sim::systems::WindEffects">
+      <!-- k en s^-1. La fuerza del plugin es F = k*m*(v_viento - v_eslabon),
+           MEDIDA en Gazebo, de modo que k es el inverso de la constante de
+           tiempo con que el cuerpo relaja hacia el viento. El criterio que fija
+           su valor (igualar el arrastre cuadratico real a la velocidad nominal
+           de viento de este mapa) esta documentado en mapa_1.yaml. -->
+      <force_approximation_scaling_factor>0.092</force_approximation_scaling_factor>
+      <horizontal>
+        <!-- OJO: time_for_rise NO admite 0: el plugin aborta su configuracion con
+             [Err] WindEffects.cc:197 pero el mundo arranca igual, SIN VIENTO.
+             Ademas filtra tambien el viento publicado por topico. Se usa 0.1 s,
+             el periodo de muestreo de SerieViento y 20x mas rapido que el tau
+             mas corto del benchmark. -->
+        <magnitude><time_for_rise>0.1</time_for_rise></magnitude>
+        <direction><time_for_rise>0.1</time_for_rise></direction>
+      </horizontal>
+    </plugin>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 20 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="suelo">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>80 80</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>80 80</size></plane></geometry>
+          <material><ambient>0.3 0.3 0.3 1</ambient><diffuse>0.5 0.5 0.5 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Frontera visual de Omega (60 x 60). SIN COLISION a proposito: la
+         frontera del benchmark es LOGICA, se impone por clamp de p_t en el
+         controlador. Paredes fisicas meterian dinamica de colision en J(tau)
+         que no seria atribuible al algoritmo. Esto es solo guia visual. -->
+    <model name="frontera_omega">
+      <static>true</static>
+      <link name="link">
+        <visual name="borde_norte">
+          <pose>0 30 0.05 0 0 0</pose>
+          <geometry><box><size>60 0.3 0.1</size></box></geometry>
+          <material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse></material>
+        </visual>
+        <visual name="borde_sur">
+          <pose>0 -30 0.05 0 0 0</pose>
+          <geometry><box><size>60 0.3 0.1</size></box></geometry>
+          <material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse></material>
+        </visual>
+        <visual name="borde_este">
+          <pose>30 0 0.05 0 0 0</pose>
+          <geometry><box><size>0.3 60 0.1</size></box></geometry>
+          <material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse></material>
+        </visual>
+        <visual name="borde_oeste">
+          <pose>-30 0 0.05 0 0 0</pose>
+          <geometry><box><size>0.3 60 0.1</size></box></geometry>
+          <material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ============ OBSTACULOS ============
+         7 bloqueantes (mas altos que la altitud de vuelo de
+         10 m) y 2 sobrevolables.
+
+         Solo los BLOQUEANTES cuentan en rho_obs, en la conectividad de
+         Omega_free y en |C_free|: el UAV pasa por encima de los otros. Los
+         SOBREVOLABLES existen igual porque si perturban la pluma, que se emite
+         a ras de suelo. Ver Obstaculo.bloquea_navegacion en config.py.
+
+         rho_obs = 0.0611 (declarado 0.0600) -->
+    <model name="obstaculo_1">
+      <static>true</static>
+      <pose>-15 10 6 0 0 0</pose>
+      <!-- bloqueante: altura 12 m -->
+      <link name="link">
+        <collision name="collision"><geometry><box><size>6 4 12</size></box></geometry></collision>
+        <visual name="visual">
+          <geometry><box><size>6 4 12</size></box></geometry>
+          <material><ambient>0.2 0.2 0.7 1</ambient><diffuse>0.2 0.2 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="obstaculo_2">
+      <static>true</static>
+      <pose>12 -8 6 0 0 0</pose>
+      <!-- bloqueante: altura 12 m -->
+      <link name="link">
+        <collision name="collision"><geometry><box><size>5 5 12</size></box></geometry></collision>
+        <visual name="visual">
+          <geometry><box><size>5 5 12</size></box></geometry>
+          <material><ambient>0.2 0.2 0.7 1</ambient><diffuse>0.2 0.2 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="obstaculo_3">
+      <static>true</static>
+      <pose>5 18 6 0 0 0</pose>
+      <!-- bloqueante: altura 12 m -->
+      <link name="link">
+        <collision name="collision"><geometry><cylinder><radius>2.5</radius><length>12</length></cylinder></geometry></collision>
+        <visual name="visual">
+          <geometry><cylinder><radius>2.5</radius><length>12</length></cylinder></geometry>
+          <material><ambient>0.2 0.2 0.7 1</ambient><diffuse>0.2 0.2 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="obstaculo_4">
+      <static>true</static>
+      <pose>-18 -12 6 0 0 0</pose>
+      <!-- bloqueante: altura 12 m -->
+      <link name="link">
+        <collision name="collision"><geometry><box><size>8 6 12</size></box></geometry></collision>
+        <visual name="visual">
+          <geometry><box><size>8 6 12</size></box></geometry>
+          <material><ambient>0.2 0.2 0.7 1</ambient><diffuse>0.2 0.2 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="obstaculo_5">
+      <static>true</static>
+      <pose>20 14 6 0 0 0</pose>
+      <!-- bloqueante: altura 12 m -->
+      <link name="link">
+        <collision name="collision"><geometry><box><size>7 5 12</size></box></geometry></collision>
+        <visual name="visual">
+          <geometry><box><size>7 5 12</size></box></geometry>
+          <material><ambient>0.2 0.2 0.7 1</ambient><diffuse>0.2 0.2 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="obstaculo_6">
+      <static>true</static>
+      <pose>-2 -20 6 0 0 0</pose>
+      <!-- bloqueante: altura 12 m -->
+      <link name="link">
+        <collision name="collision"><geometry><cylinder><radius>3.5</radius><length>12</length></cylinder></geometry></collision>
+        <visual name="visual">
+          <geometry><cylinder><radius>3.5</radius><length>12</length></cylinder></geometry>
+          <material><ambient>0.2 0.2 0.7 1</ambient><diffuse>0.2 0.2 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="obstaculo_7">
+      <static>true</static>
+      <pose>0 2 6 0 0 0</pose>
+      <!-- bloqueante: altura 12 m -->
+      <link name="link">
+        <collision name="collision"><geometry><box><size>6 5 12</size></box></geometry></collision>
+        <visual name="visual">
+          <geometry><box><size>6 5 12</size></box></geometry>
+          <material><ambient>0.2 0.2 0.7 1</ambient><diffuse>0.2 0.2 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="obstaculo_8">
+      <static>true</static>
+      <pose>-20 4 2 0 0 0</pose>
+      <!-- sobrevolable: altura 4 m -->
+      <link name="link">
+        <collision name="collision"><geometry><box><size>7 7 4</size></box></geometry></collision>
+        <visual name="visual">
+          <geometry><box><size>7 7 4</size></box></geometry>
+          <material><ambient>0.2 0.6 0.25 1</ambient><diffuse>0.2 0.6 0.25 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="obstaculo_9">
+      <static>true</static>
+      <pose>-10 -16 3 0 0 0</pose>
+      <!-- sobrevolable: altura 6 m -->
+      <link name="link">
+        <collision name="collision"><geometry><cylinder><radius>4</radius><length>6</length></cylinder></geometry></collision>
+        <visual name="visual">
+          <geometry><cylinder><radius>4</radius><length>6</length></cylinder></geometry>
+          <material><ambient>0.2 0.6 0.25 1</ambient><diffuse>0.2 0.6 0.25 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ============ UAV: X3 quadrotor ============
+         Copia local vendorizada (models/X3_tesis), NO la URL de Fuel:
+         <enable_wind> se ignora EN SILENCIO dentro de un <include>, asi que la
+         unica forma de que el UAV sienta el viento es tener el modelo en el
+         workspace. Ademas elimina la dependencia de red (reproducibilidad). -->
+    <include>
+      <uri>model://X3_tesis</uri>
+      <name>X3</name>
+      <pose>25 0 10 0 0 0</pose>
+
+      <plugin filename="ignition-gazebo-multicopter-motor-model-system"
+              name="gz::sim::systems::MulticopterMotorModel">
+        <robotNamespace>X3</robotNamespace>
+        <jointName>X3/rotor_0_joint</jointName>
+        <linkName>X3/rotor_0</linkName>
+        <turningDirection>ccw</turningDirection>
+        <timeConstantUp>0.0125</timeConstantUp>
+        <timeConstantDown>0.025</timeConstantDown>
+        <maxRotVelocity>800.0</maxRotVelocity>
+        <motorConstant>8.54858e-06</motorConstant>
+        <momentConstant>0.016</momentConstant>
+        <commandSubTopic>gazebo/command/motor_speed</commandSubTopic>
+        <motorNumber>0</motorNumber>
+        <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient>
+        <rollingMomentCoefficient>1e-06</rollingMomentCoefficient>
+        <motorSpeedPubTopic>motor_speed/0</motorSpeedPubTopic>
+        <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
+        <motorType>velocity</motorType>
+      </plugin>
+      <plugin filename="ignition-gazebo-multicopter-motor-model-system"
+              name="gz::sim::systems::MulticopterMotorModel">
+        <robotNamespace>X3</robotNamespace>
+        <jointName>X3/rotor_1_joint</jointName>
+        <linkName>X3/rotor_1</linkName>
+        <turningDirection>ccw</turningDirection>
+        <timeConstantUp>0.0125</timeConstantUp>
+        <timeConstantDown>0.025</timeConstantDown>
+        <maxRotVelocity>800.0</maxRotVelocity>
+        <motorConstant>8.54858e-06</motorConstant>
+        <momentConstant>0.016</momentConstant>
+        <commandSubTopic>gazebo/command/motor_speed</commandSubTopic>
+        <motorNumber>1</motorNumber>
+        <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient>
+        <rollingMomentCoefficient>1e-06</rollingMomentCoefficient>
+        <motorSpeedPubTopic>motor_speed/1</motorSpeedPubTopic>
+        <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
+        <motorType>velocity</motorType>
+      </plugin>
+      <plugin filename="ignition-gazebo-multicopter-motor-model-system"
+              name="gz::sim::systems::MulticopterMotorModel">
+        <robotNamespace>X3</robotNamespace>
+        <jointName>X3/rotor_2_joint</jointName>
+        <linkName>X3/rotor_2</linkName>
+        <turningDirection>cw</turningDirection>
+        <timeConstantUp>0.0125</timeConstantUp>
+        <timeConstantDown>0.025</timeConstantDown>
+        <maxRotVelocity>800.0</maxRotVelocity>
+        <motorConstant>8.54858e-06</motorConstant>
+        <momentConstant>0.016</momentConstant>
+        <commandSubTopic>gazebo/command/motor_speed</commandSubTopic>
+        <motorNumber>2</motorNumber>
+        <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient>
+        <rollingMomentCoefficient>1e-06</rollingMomentCoefficient>
+        <motorSpeedPubTopic>motor_speed/2</motorSpeedPubTopic>
+        <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
+        <motorType>velocity</motorType>
+      </plugin>
+      <plugin filename="ignition-gazebo-multicopter-motor-model-system"
+              name="gz::sim::systems::MulticopterMotorModel">
+        <robotNamespace>X3</robotNamespace>
+        <jointName>X3/rotor_3_joint</jointName>
+        <linkName>X3/rotor_3</linkName>
+        <turningDirection>cw</turningDirection>
+        <timeConstantUp>0.0125</timeConstantUp>
+        <timeConstantDown>0.025</timeConstantDown>
+        <maxRotVelocity>800.0</maxRotVelocity>
+        <motorConstant>8.54858e-06</motorConstant>
+        <momentConstant>0.016</momentConstant>
+        <commandSubTopic>gazebo/command/motor_speed</commandSubTopic>
+        <motorNumber>3</motorNumber>
+        <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient>
+        <rollingMomentCoefficient>1e-06</rollingMomentCoefficient>
+        <motorSpeedPubTopic>motor_speed/3</motorSpeedPubTopic>
+        <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
+        <motorType>velocity</motorType>
+      </plugin>
+
+      <!-- Controlador de velocidad.
+           OJO: Nace DESHABILITADO: ignora todo comando hasta recibir `true` en
+           X3/enable. Y no tiene watchdog: mantiene el ultimo comando
+           indefinidamente si dejan de llegar mensajes.
+           OJO: Los topicos NO llevan barra inicial: este plugin arma el string a
+           mano como robotNamespace + "/" + subTopic.
+             X3/gazebo/command/twist   (ignition.msgs.Twist)
+             X3/enable                 (ignition.msgs.Boolean)
+
+           <maximumLinearAcceleration> es el presupuesto con el que el
+           controlador debe vencer al viento, y la cota contra la que config.py
+           valida k_arrastre_uav. Se emite desde
+           Escenario.ACELERACION_MAX_CONTROLADOR para que las dos copias no
+           puedan desincronizarse.
+
+           OJO: Es PROPORCIONAL, sin accion integral: el
+           viento le deja error permanente, el movimiento resulta anisotropo y
+           comandar velocidad cero no sostiene la posicion. UAVEnv debe cerrar
+           el lazo de POSICION. -->
+      <plugin filename="ignition-gazebo-multicopter-control-system"
+              name="gz::sim::systems::MulticopterVelocityControl">
+        <robotNamespace>X3</robotNamespace>
+        <commandSubTopic>gazebo/command/twist</commandSubTopic>
+        <enableSubTopic>enable</enableSubTopic>
+        <comLinkName>X3/base_link</comLinkName>
+        <velocityGain>2.7 2.7 2.7</velocityGain>
+        <attitudeGain>2 3 0.15</attitudeGain>
+        <angularRateGain>0.4 0.52 0.18</angularRateGain>
+        <maximumLinearAcceleration>4 4 4</maximumLinearAcceleration>
+        <rotorConfiguration>
+          <rotor>
+            <jointName>X3/rotor_0_joint</jointName>
+            <forceConstant>8.54858e-06</forceConstant>
+            <momentConstant>0.016</momentConstant>
+            <direction>1</direction>
+          </rotor>
+          <rotor>
+            <jointName>X3/rotor_1_joint</jointName>
+            <forceConstant>8.54858e-06</forceConstant>
+            <momentConstant>0.016</momentConstant>
+            <direction>1</direction>
+          </rotor>
+          <rotor>
+            <jointName>X3/rotor_2_joint</jointName>
+            <forceConstant>8.54858e-06</forceConstant>
+            <momentConstant>0.016</momentConstant>
+            <direction>-1</direction>
+          </rotor>
+          <rotor>
+            <jointName>X3/rotor_3_joint</jointName>
+            <forceConstant>8.54858e-06</forceConstant>
+            <momentConstant>0.016</momentConstant>
+            <direction>-1</direction>
+          </rotor>
+        </rotorConfiguration>
+      </plugin>
+
+      <!-- Publicador de odometria. Este plugin SI usa scope de modelo
+           automatico: /model/X3/odometry, /model/X3/pose. -->
+      <plugin filename="ignition-gazebo-odometry-publisher-system"
+              name="gz::sim::systems::OdometryPublisher">
+        <odom_frame>odom</odom_frame>
+        <robot_base_frame>X3/base_link</robot_base_frame>
+        <dimensions>3</dimensions>
+        <odom_publish_frequency>50</odom_publish_frequency>
+      </plugin>
+    </include>
+
+  </world>
+</sdf>

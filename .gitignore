@@ -1,0 +1,18 @@
+build/
+install/
+log/
+__pycache__/
+*.pyc
+.venv/
+
+# VS Code: versionar solo settings.json, ignorar el resto
+.vscode/*
+!.vscode/settings.json
+
+# Scratch de verificacion puntual del entorno, no forma parte del benchmark
+prueba_torch.py
+
+# Datos pesados: se publican como archivo del release, no en git
+*.pt
+resultados/e6*/
+resultados/e7_*/

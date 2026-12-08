@@ -1,0 +1,206 @@
+# =============================================================================
+# MAPA 1 — Escenario de referencia / condiciones ideales
+#
+# Propuesta, seccion 5.1: "espacio abierto SIN OBSTACULOS, viento bajo y
+# estable, y ruido minimo sobre la señal del sensor quimico virtual,
+# condiciones bajo las cuales la pluma mantiene una forma gaussiana regular y
+# predecible."
+#
+# NOTA DE CORRECCION (2026-07-28): el mundo busqueda_v3.sdf construido en las
+# sesiones 1-3 incluye 2 cajas + 1 cilindro (rho_obs ~ 1.9%). Ese mundo NO es
+# el Mapa 1 — corresponde a un Mapa 2 embrionario. El Mapa 1 debe construirse
+# sin obstaculos. Ver docs/bitacora_entorno.md.
+# =============================================================================
+
+esquema_version: 1
+
+mapa:
+  id: 1
+  nombre: "referencia"
+  descripcion: "Espacio abierto, viento bajo uniforme, ruido minimo."
+  mundo_sdf: "mapa_1.sdf"     # generado por scripts/generar_mundos.py (sesion 9)
+
+obstaculos:
+  # rho_obs = sum(area(O_i)) / (Lx * Ly). Cero por definicion en el Mapa 1.
+  densidad_objetivo: 0.0
+  lista: []
+
+viento:
+  # El viento entra DOS VECES en el marco y son cosas distintas:
+  #   1) como parametro `u` del modelo de dispersion (Ecuacion 7), y
+  #   2) como fuerza fisica sobre el X3 en Gazebo.
+  # La propuesta (seccion 5.1) dice que las condiciones ambientales afectan
+  # "tanto a la sensoria quimica del UAV como a su dinamica de vuelo", asi que
+  # ambas deben estar activas y consistentes entre si.
+  modelo: uniforme            # uniforme | rafagas | turbulento
+  u: 2.0                      # m/s, magnitud en la direccion longitudinal
+  direccion: 0.0              # rad respecto al eje +x de Gazebo
+
+  # Sin perturbacion en el escenario de referencia.
+  turbulencia:
+    sigma_u: 0.0              # m/s, desv. est. de la magnitud
+    sigma_direccion: 0.0      # rad, desv. est. de la direccion
+    tau_correlacion: 0.0      # s, tiempo de correlacion del proceso
+
+  aplicar_a_uav: true         # el viento tambien empuja fisicamente al X3
+
+  # >>> DECISION DE CALIBRACION — CERRADA en la sesion 8 <<<
+  # k del plugin WindEffects de Gazebo (force_approximation_scaling_factor).
+  # Debe coincidir con el valor escrito en el SDF de este mapa; config.py NO
+  # puede verificarlo (no parsea SDF), asi que es responsabilidad del que edita.
+  #
+  # QUE ES k, MEDIDO Y NO SUPUESTO (sesion 8). La fuerza que aplica el plugin es
+  #     F = k * m * (v_viento - v_eslabon)
+  # o sea PROPORCIONAL A LA MASA. Se comprobo con dos cuerpos de 1.5 y 15 kg en
+  # gravedad cero: el transitorio de velocidad resulto identico digito a digito,
+  # y la constante de tiempo medida fue T = 1/k exactamente (0.9995 s con k=1;
+  # 3.9995 s con k=0.25). Por lo tanto k tiene unidades de s^-1 y es el inverso
+  # del tiempo que tarda el cuerpo en relajar hacia la velocidad del viento.
+  #
+  # POR QUE HAY QUE ELEGIRLO. El modelo del plugin es LINEAL en la velocidad
+  # relativa, mientras que el arrastre aerodinamico real es CUADRATICO:
+  #     F_real = 0.5 * rho * C_d * A * v^2
+  # Un modelo lineal no puede igualar a uno cuadratico en todo el rango, solo en
+  # UN punto de operacion. Hay que decir cual, o "factor de escala" seria un
+  # eufemismo para "elegido a ojo".
+  #
+  #   CRITERIO. k iguala el arrastre cuadratico real a la velocidad NOMINAL DE
+  #   VIENTO DE ESTE MAPA. Igualando F_real(u) = k*m*u:
+  #       k = 0.5 * rho * C_d * A / m * u
+  #   con rho = 1.225 kg/m^3 (aire a nivel del mar), A = 0.052 m^2 (area frontal
+  #   del fuselaje: la caja de colision del X3 mide 0.47 x 0.47 x 0.11 m),
+  #   C_d = 1.1 (cuerpo romo) y m = 1.52 kg (1.5 del fuselaje + 4 rotores de
+  #   0.005). Queda k = 0.02305 * u.
+  #
+  # Consecuencia deliberada: cada mapa tiene su propio k. Eso NO es una
+  # inconsistencia — es lo que preserva la ley cuadratica ENTRE mapas pese a que
+  # el plugin sea lineal. Si los tres compartieran un k, el mapa de viento fuerte
+  # quedaria con un arrastre subestimado en un factor 3 respecto del real.
+  #
+  # Mapa 1: u = 2.0 m/s  =>  k = 0.02305 * 2.0 = 0.0461  ->  0.046
+  #
+  # COTA DE RESOLUBILIDAD (validada en config.py): el UAV debe poder volar
+  # CONTRA el viento a velocidad_max_horizontal. En el peor caso la velocidad
+  # relativa es (u + velocidad_max_horizontal). Desde la sesion 11 se exige,
+  # con la rafaga p99 en vez de la u nominal y a_max = 4,0 m/s^2:
+  #     k * (u_p99 + velocidad_max_horizontal) <= 0,5 * a_max = 2,0 m/s^2
+  # Aqui (viento uniforme, u_p99 = u): 0.046 * (2.0 + 2.0) = 0.184 m/s^2,
+  # el 5% del presupuesto.
+  k_arrastre_uav: 0.046       # s^-1
+
+fuente:
+  # Posicion de la fuente s*. Se sortea por corrida con la semilla de escenario
+  # (ver semillas.py), de modo que las seis estrategias enfrenten EXACTAMENTE
+  # la misma instancia en la misma repeticion — requisito del Wilcoxon pareado
+  # del Modulo 4.
+  posicion: aleatoria         # aleatoria | fija
+  posicion_fija: [0.0, 0.0]   # usado solo si posicion == fija
+
+  # La fuente se restringe al tercio de barlovento del dominio para que exista
+  # pluma dentro de Omega: si se sortea a sotavento, el contaminante sale del
+  # dominio y la busqueda se vuelve trivial o imposible.
+  region_valida:
+    x: [-25.0, -5.0]          # coords Gazebo
+    y: [-25.0, 25.0]
+
+  # >>> DECISION DE CALIBRACION — CERRADA en la sesion 5 <<<
+  # Valor adoptado: fuente a ras de suelo (emision superficial tipo derrame).
+  #
+  # La sesion 4 habia fijado un valor provisional de 2.0 m suponiendo que con
+  # h=0 el UAV a 10 m leeria concentracion practicamente nula en todo Omega.
+  # El barrido numerico de la sesion 5 REFUTO esa suposicion: sigma_z(30 m) =
+  # 8.43 m es comparable a la separacion vertical de 10 m, asi que la pluma si
+  # alcanza el plano de vuelo. Con h=0 el 27.3% del dominio queda por encima
+  # del umbral de deteccion de 3*sigma_n, practicamente lo mismo que con h=2 m
+  # (27.8%). Ver docs/bitacora_entorno.md, sesion 5, y la tabla completa en
+  # scripts/calibracion_dispersion.py.
+  #
+  # Se adopta h=0 por dos razones:
+  #   1. Con h=0 el termino vertical del modelo se reduce a 2*exp(-z^2/(2*sz^2)),
+  #      es decir, la implementacion es EXACTAMENTE la Ecuacion 7 de la
+  #      propuesta multiplicada por 2 (el factor de reflexion en el suelo). La
+  #      divergencia entre el texto y el codigo se reduce a un unico factor
+  #      explicable en una linea.
+  #   2. Una emision superficial es mas simple de justificar que una chimenea
+  #      baja arbitraria, y el barrido muestra que el benchmark es robusto a
+  #      esta eleccion en todo el rango [0, 3] m.
+  #
+  # Cota superior dura: h < altitud_vuelo (validado en config.py). Con la
+  # fuente en el plano de vuelo el campo diverge sobre el eje de la pluma.
+  altura: 0.0                 # m
+
+dispersion:
+  # Modelo gaussiano de pluma, Ecuacion 7 de la propuesta:
+  #   C(x,y,z) = Q / (2*pi*u*sigma_y*sigma_z)
+  #              * exp(-y^2 / (2*sigma_y^2)) * exp(-z^2 / (2*sigma_z^2))
+  # Valida para viento uniforme => aplica tal cual solo al Mapa 1.
+  Q: 1.0                      # mol/s, tasa de emision
+
+  # Coeficientes de dispersion en forma potencial sigma(x) = a * x^b.
+  #
+  # >>> DECISION METODOLOGICA — CERRADA en la sesion 5 <<<
+  # Las tablas clasicas de Pasquill-Gifford estan ajustadas para distancias de
+  # 100 m a 10 km. Omega mide 60 m: usarlas aqui seria una EXTRAPOLACION fuera
+  # de su rango de validez. Se adopta la via (a): estos coeficientes son un
+  # PARAMETRO DE DISEÑO DEL BENCHMARK, coherente con "regular la exactitud del
+  # modelo de dispersion como una variable controlada" (propuesta, seccion 4.5).
+  #
+  # Declararlos parametro de diseño obliga a dar un criterio de calibracion
+  # explicito, o "parametro de diseño" seria un eufemismo para "elegido a ojo".
+  # El criterio adoptado sale del barrido de la sesion 5:
+  #
+  #   CRITERIO. Sea x* la distancia aguas abajo donde C es maxima SOBRE EL
+  #   PLANO DE VUELO. Los coeficientes se eligen para que x* + [region valida
+  #   de la fuente] quede contenido en Omega, maximizando ademas el tramo
+  #   [x_det, x*] de gradiente engañoso.
+  #
+  # Por que ese criterio y no la cantidad de señal: el barrido mostro que la
+  # fraccion detectable del dominio es casi INSENSIBLE a estos coeficientes
+  # (27.8% -> 28.7% al variar a_z por un factor de 4), mientras que x* se
+  # desplaza de 47.4 m a 13.4 m. No calibran cuanta señal hay; calibran DONDE
+  # esta el maximo. Con a_z = 0.10, una fuente sorteada en x_s = -5 pondria el
+  # maximo en x = 42 m, fuera de Omega: el UAV nunca lo veria y la señal
+  # creceria monotonamente hacia el borde de sotavento.
+  #
+  # Con los valores adoptados: x* = 26.7 m, de modo que para toda la region
+  # valida de fuente (x_s en [-25, -5]) el maximo cae en [1.7, 21.7] m, dentro
+  # de Omega y con ~8 m de margen al borde de sotavento.
+  sigma_y: {a: 0.22, b: 0.90}
+  sigma_z: {a: 0.20, b: 1.10}
+
+  # >>> APARTAMIENTO DOCUMENTADO DE LA ECUACION 7 <<<
+  # El suelo es una frontera impermeable: el contaminante que difunde hacia
+  # abajo no desaparece. La forma estandar del modelo gaussiano de pluma lo
+  # representa con una fuente imagen en -H, que agrega el termino
+  # exp(-(z+H)^2 / (2*sigma_z^2)). La Ecuacion 7 tal como esta escrita en la
+  # propuesta NO lo incluye, de modo que pierde masa por el suelo y subestima
+  # la lectura en el plano de vuelo.
+  #
+  # Se activa por mayor fidelidad fisica. Con la fuente a ras de suelo (h=0)
+  # el efecto es exactamente un factor 2 sobre la Ecuacion 7, asi que el
+  # apartamiento del texto se reduce a una constante multiplicativa.
+  #
+  # Queda como bandera de configuracion, no cableado, porque es precisamente
+  # una de las palancas con las que la seccion 4.5 promete "regular la exactitud
+  # del modelo de dispersion como una variable controlada".
+  reflexion_suelo: true
+
+  # Concentracion despreciable por debajo de este umbral (evita ruido numerico
+  # y define el borde practico de la pluma).
+  c_minima: 1.0e-9            # mol/m^3
+
+sensor:
+  # z_t = C(p_t) + eps_t,  eps_t ~ N(0, sigma_n^2)
+  #
+  # El ruido se define en modo RELATIVO a una concentracion de referencia en
+  # vez de absoluto, porque Q y u cambian entre mapas: un sigma_n absoluto
+  # significaria relaciones señal/ruido distintas por escenario y haria
+  # incomparable la metrica de robustez ante ruido entre mapas.
+  ruido:
+    modo: relativo            # relativo | absoluto
+    sigma_n: 0.02             # fraccion de c_referencia (2% = "ruido minimo")
+    c_referencia: auto        # auto => C evaluada en el punto de referencia
+    punto_referencia_downwind: 30.0   # m aguas abajo de la fuente, en el eje
+
+  f_s: 10.0                   # Hz, tasa de muestreo del sensor
+  satura_en_cero: true        # las lecturas negativas por ruido se recortan a 0

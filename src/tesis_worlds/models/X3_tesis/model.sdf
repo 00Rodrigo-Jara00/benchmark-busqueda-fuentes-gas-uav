@@ -1,0 +1,338 @@
+<!--
+  X3_tesis — copia local (vendorizada) del modelo "X3 UAV" de Fuel, version 6.
+
+  POR QUE UNA COPIA LOCAL Y NO <include> DESDE FUEL
+  =================================================
+  1. `<enable_wind>` NO se puede inyectar dentro de un bloque <include>. Se
+     probo y el elemento se ignora EN SILENCIO: sin error, sin
+     warning, y el UAV simplemente no siente el viento. Como el plugin
+     WindEffects solo actua sobre eslabones que tengan la propiedad, la unica
+     via es tener el modelo bajo control del workspace.
+  2. Reproducibilidad: el <include> por URL exige red la primera vez y deja la
+     version del modelo a merced del cache local (esta maquina tenia
+     simultaneamente las versiones 4 y 6 en ~/.ignition/fuel/). Con la copia
+     local la geometria y la inercia quedan FIJADAS en el repositorio y
+     versionadas junto al resto del benchmark.
+
+  Cambios respecto del original de Fuel (y NADA mas):
+    a) Las URIs de malla apuntan a model://X3_tesis/meshes/ en vez de a
+       https://fuel.gazebosim.org/... — elimina la dependencia de red.
+    b) Se agrego <enable_wind>true</enable_wind> a X3/base_link.
+
+  Masas e inercias son las del original, sin tocar: base_link 1.5 kg y cuatro
+  rotores de 0.005 kg (1.52 kg en total).
+
+  POR QUE SOLO base_link SIENTE EL VIENTO
+  =======================================
+  La fuerza del plugin es proporcional a la masa del eslabon (medido en
+  Gazebo: F = k*m*(v_viento - v_eslabon)), asi que activar el viento en los
+  cuatro rotores agregaria apenas un 1.3% de masa (0.02 kg sobre 1.52 kg).
+  A cambio inyectaria fuerzas laterales sobre eslabones montados en juntas de
+  revolucion que ademas estan girando, con torques parasitos sobre la junta que
+  no representan ninguna fisica real. Se aplica la fuerza sobre el fuselaje,
+  que es donde actua el arrastre aerodinamico de verdad. El 1.3% faltante queda
+  absorbido en la calibracion empirica de k, que se hace midiendo la respuesta
+  del vehiculo COMPLETO.
+
+  Dato util para calibrar: la caja de colision del fuselaje mide
+  0.47 x 0.47 x 0.11 m, de donde el area frontal es ~0.052 m^2.
+-->
+<sdf version="1.6">
+    <model name="x3">
+        <pose>0 0 0.053302 0 0 0</pose>
+        <link name="X3/base_link">
+            <pose frame="">0 0 0 0 -0 0</pose>
+            <!-- Unico eslabon que responde a WindEffects. Ver cabecera. -->
+            <enable_wind>true</enable_wind>
+            <inertial>
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <mass>1.5</mass>
+                <inertia>
+                    <ixx>0.0347563</ixx>
+                    <ixy>0</ixy>
+                    <ixz>0</ixz>
+                    <iyy>0.07</iyy>
+                    <iyz>0</iyz>
+                    <izz>0.0977</izz>
+                </inertia>
+            </inertial>
+            <collision name="X3/base_link_inertia_collision">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <box>
+                        <size>0.47 0.47 0.11</size>
+                    </box>
+                </geometry>
+            </collision>
+            <visual name="X3/base_link_inertia_visual">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <mesh>
+                        <scale>1 1 1</scale>
+                        <uri>model://X3_tesis/meshes/x3.dae</uri>
+                    </mesh>
+                </geometry>
+            </visual>
+        </link>
+        <link name="X3/rotor_0">
+            <pose frame="">0.13 -0.22 0.023 0 -0 0</pose>
+            <inertial>
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <mass>0.005</mass>
+                <inertia>
+                    <ixx>9.75e-07</ixx>
+                    <ixy>0</ixy>
+                    <ixz>0</ixz>
+                    <iyy>4.17041e-05</iyy>
+                    <iyz>0</iyz>
+                    <izz>4.26041e-05</izz>
+                </inertia>
+            </inertial>
+            <collision name="X3/rotor_0_collision">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <cylinder>
+                        <length>0.005</length>
+                        <radius>0.1</radius>
+                    </cylinder>
+                </geometry>
+                <surface>
+                    <contact>
+                        <ode/>
+                    </contact>
+                    <friction>
+                        <ode/>
+                    </friction>
+                </surface>
+            </collision>
+            <visual name="X3/rotor_0_visual">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <mesh>
+                        <scale>0.1 0.1 0.1</scale>
+                        <uri>model://X3_tesis/meshes/propeller_ccw.dae</uri>
+                    </mesh>
+                </geometry>
+                <material>
+                    <script>
+                        <name>Gazebo/Blue</name>
+                        <uri>file://media/materials/scripts/gazebo.material</uri>
+                    </script>
+                </material>
+            </visual>
+            <gravity>1</gravity>
+            <velocity_decay/>
+        </link>
+        <joint name="X3/rotor_0_joint" type="revolute">
+            <child>X3/rotor_0</child>
+            <parent>X3/base_link</parent>
+            <axis>
+                <xyz>0 0 1</xyz>
+                <limit>
+                    <lower>-1e+16</lower>
+                    <upper>1e+16</upper>
+                </limit>
+                <dynamics>
+                    <spring_reference>0</spring_reference>
+                    <spring_stiffness>0</spring_stiffness>
+                </dynamics>
+                <use_parent_model_frame>1</use_parent_model_frame>
+            </axis>
+        </joint>
+        <link name="X3/rotor_1">
+            <pose frame="">-0.13 0.2 0.023 0 -0 0</pose>
+            <inertial>
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <mass>0.005</mass>
+                <inertia>
+                    <ixx>9.75e-07</ixx>
+                    <ixy>0</ixy>
+                    <ixz>0</ixz>
+                    <iyy>4.17041e-05</iyy>
+                    <iyz>0</iyz>
+                    <izz>4.26041e-05</izz>
+                </inertia>
+            </inertial>
+            <collision name="X3/rotor_1_collision">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <cylinder>
+                        <length>0.005</length>
+                        <radius>0.1</radius>
+                    </cylinder>
+                </geometry>
+                <surface>
+                    <contact>
+                        <ode/>
+                    </contact>
+                    <friction>
+                        <ode/>
+                    </friction>
+                </surface>
+            </collision>
+            <visual name="X3/rotor_1_visual">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <mesh>
+                        <scale>0.1 0.1 0.1</scale>
+                        <uri>model://X3_tesis/meshes/propeller_ccw.dae</uri>
+                    </mesh>
+                </geometry>
+                <material>
+                    <script>
+                        <name>Gazebo/Red</name>
+                        <uri>file://media/materials/scripts/gazebo.material</uri>
+                    </script>
+                </material>
+            </visual>
+            <gravity>1</gravity>
+            <velocity_decay/>
+        </link>
+        <joint name="X3/rotor_1_joint" type="revolute">
+            <child>X3/rotor_1</child>
+            <parent>X3/base_link</parent>
+            <axis>
+                <xyz>0 0 1</xyz>
+                <limit>
+                    <lower>-1e+16</lower>
+                    <upper>1e+16</upper>
+                </limit>
+                <dynamics>
+                    <spring_reference>0</spring_reference>
+                    <spring_stiffness>0</spring_stiffness>
+                </dynamics>
+                <use_parent_model_frame>1</use_parent_model_frame>
+            </axis>
+        </joint>
+        <link name="X3/rotor_2">
+            <pose frame="">0.13 0.22 0.023 0 -0 0</pose>
+            <inertial>
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <mass>0.005</mass>
+                <inertia>
+                    <ixx>9.75e-07</ixx>
+                    <ixy>0</ixy>
+                    <ixz>0</ixz>
+                    <iyy>4.17041e-05</iyy>
+                    <iyz>0</iyz>
+                    <izz>4.26041e-05</izz>
+                </inertia>
+            </inertial>
+            <collision name="X3/rotor_2_collision">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <cylinder>
+                        <length>0.005</length>
+                        <radius>0.1</radius>
+                    </cylinder>
+                </geometry>
+                <surface>
+                    <contact>
+                        <ode/>
+                    </contact>
+                    <friction>
+                        <ode/>
+                    </friction>
+                </surface>
+            </collision>
+            <visual name="X3/rotor_2_visual">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <mesh>
+                        <scale>0.1 0.1 0.1</scale>
+                        <uri>model://X3_tesis/meshes/propeller_cw.dae</uri>
+                    </mesh>
+                </geometry>
+                <material>
+                    <script>
+                        <name>Gazebo/Blue</name>
+                        <uri>file://media/materials/scripts/gazebo.material</uri>
+                    </script>
+                </material>
+            </visual>
+            <gravity>1</gravity>
+            <velocity_decay/>
+        </link>
+        <joint name="X3/rotor_2_joint" type="revolute">
+            <child>X3/rotor_2</child>
+            <parent>X3/base_link</parent>
+            <axis>
+                <xyz>0 0 1</xyz>
+                <limit>
+                    <lower>-1e+16</lower>
+                    <upper>1e+16</upper>
+                </limit>
+                <dynamics>
+                    <spring_reference>0</spring_reference>
+                    <spring_stiffness>0</spring_stiffness>
+                </dynamics>
+                <use_parent_model_frame>1</use_parent_model_frame>
+            </axis>
+        </joint>
+        <link name="X3/rotor_3">
+            <pose frame="">-0.13 -0.2 0.023 0 -0 0</pose>
+            <inertial>
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <mass>0.005</mass>
+                <inertia>
+                    <ixx>9.75e-07</ixx>
+                    <ixy>0</ixy>
+                    <ixz>0</ixz>
+                    <iyy>4.17041e-05</iyy>
+                    <iyz>0</iyz>
+                    <izz>4.26041e-05</izz>
+                </inertia>
+            </inertial>
+            <collision name="X3/rotor_3_collision">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <cylinder>
+                        <length>0.005</length>
+                        <radius>0.1</radius>
+                    </cylinder>
+                </geometry>
+                <surface>
+                    <contact>
+                        <ode/>
+                    </contact>
+                    <friction>
+                        <ode/>
+                    </friction>
+                </surface>
+            </collision>
+            <visual name="X3/rotor_3_visual">
+                <pose frame="">0 0 0 0 -0 0</pose>
+                <geometry>
+                    <mesh>
+                        <scale>0.1 0.1 0.1</scale>
+                        <uri>model://X3_tesis/meshes/propeller_cw.dae</uri>
+                    </mesh>
+                </geometry>
+                <material>
+                    <script>
+                        <name>Gazebo/Red</name>
+                        <uri>file://media/materials/scripts/gazebo.material</uri>
+                    </script>
+                </material>
+            </visual>
+            <gravity>1</gravity>
+            <velocity_decay/>
+        </link>
+        <joint name="X3/rotor_3_joint" type="revolute">
+            <child>X3/rotor_3</child>
+            <parent>X3/base_link</parent>
+            <axis>
+                <xyz>0 0 1</xyz>
+                <limit>
+                    <lower>-1e+16</lower>
+                    <upper>1e+16</upper>
+                </limit>
+                <dynamics>
+                    <spring_reference>0</spring_reference>
+                    <spring_stiffness>0</spring_stiffness>
+                </dynamics>
+                <use_parent_model_frame>1</use_parent_model_frame>
+            </axis>
+        </joint>
+    </model>
+</sdf>

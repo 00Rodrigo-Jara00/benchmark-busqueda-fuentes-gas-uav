@@ -1,0 +1,146 @@
+# =============================================================================
+# MAPA 2 — Dificultad intermedia
+#
+# Propuesta, seccion 5.1: "se introducen obstaculos de densidad moderada en el
+# espacio de busqueda y se incrementan la velocidad del viento y el nivel de
+# ruido del sensor respecto al anterior mapa. La presencia de obstaculos afecta
+# tanto la navegacion del UAV como la forma de la pluma, generando ZONAS DE
+# SOMBRA QUIMICA donde la concentracion detectada no refleja directamente la
+# direccion hacia la fuente."
+#
+# Solo se documenta aqui lo que DIFIERE del Mapa 1; el fundamento comun de cada
+# parametro esta en mapa_1.yaml y entorno_comun.yaml.
+# =============================================================================
+
+esquema_version: 1
+
+mapa:
+  id: 2
+  nombre: "intermedio"
+  descripcion: "Obstaculos de densidad moderada, viento con rafagas, ruido medio."
+  mundo_sdf: "mapa_2.sdf"     # generado por scripts/generar_mundos.py (sesion 9)
+
+obstaculos:
+  densidad_objetivo: 0.06     # 6% de Lx*Ly = 216 m^2
+
+  # Los tres primeros son exactamente los de busqueda_v3.sdf, que ya estan
+  # construidos y verificados: ese mundo era en realidad un Mapa 2 embrionario
+  # (rho_obs ~ 1.9%), no el Mapa 1. Se reutilizan y se completan hasta la
+  # densidad objetivo.
+  #
+  # Altura 12 m > altitud de vuelo 10 m: los obstaculos CRUZAN el plano de
+  # vuelo. Uno mas bajo seria sobrevolado y no generaria sombra quimica.
+  # Posicion en z = altura/2 para que se apoyen en el suelo (el origen de un
+  # cuerpo SDF es su centro geometrico).
+  lista:
+    - {tipo: caja,     centro: [-15.0,  10.0], dim: [6.0, 4.0], altura: 12.0}
+    - {tipo: caja,     centro: [ 12.0,  -8.0], dim: [5.0, 5.0], altura: 12.0}
+    - {tipo: cilindro, centro: [  5.0,  18.0], radio: 2.5,      altura: 12.0}
+    # --- añadidos para alcanzar la densidad objetivo (validado en config.py
+    #     y test_config.py: sin solapes y Omega_free conexo) ---
+    - {tipo: caja,     centro: [-18.0, -12.0], dim: [8.0, 6.0], altura: 12.0}
+    - {tipo: caja,     centro: [ 20.0,  14.0], dim: [7.0, 5.0], altura: 12.0}
+    - {tipo: cilindro, centro: [ -2.0, -20.0], radio: 3.5,      altura: 12.0}
+    - {tipo: caja,     centro: [  0.0,   2.0], dim: [6.0, 5.0], altura: 12.0}
+
+    # --- OBSTACULOS SOBREVOLABLES (sesion 9) ---
+    # Mas bajos que la altitud de vuelo (10 m): el UAV pasa POR ENCIMA.
+    #
+    # Por que existen. Hasta la sesion 8 config.py los rechazaba, con el
+    # argumento de que "serian sobrevolados y no generarian sombra quimica". La
+    # segunda mitad era falsa: la pluma se emite a ras de suelo (altura: 0.0),
+    # de modo que su masa vive justamente a la altura donde un obstaculo bajo la
+    # perturba. Lo que un obstaculo bajo NO hace es estorbar la navegacion.
+    #
+    # Sirven para separar dos efectos que hasta ahora venian pegados: estorbar
+    # el vuelo y ensuciar la lectura. Un obstaculo alto hace las dos cosas y no
+    # se puede saber cual de las dos degrado el desempeño de un algoritmo; uno
+    # bajo aisla la segunda.
+    #
+    # NO cuentan en rho_obs ni en Omega_free ni en |C_free| (ver
+    # Obstaculo.bloquea_navegacion): por eso agregarlos no altera la densidad
+    # objetivo declarada arriba.
+    #
+    # Se ubican en el tercio de barlovento, cerca de la region valida de la
+    # fuente, que es donde la pluma todavia esta baja y concentrada y por lo
+    # tanto donde un obstaculo bajo la perturba de verdad.
+    - {tipo: caja,     centro: [-20.0,   4.0], dim: [7.0, 7.0], altura: 4.0}
+    - {tipo: cilindro, centro: [-10.0, -16.0], radio: 4.0,      altura: 6.0}
+
+viento:
+  modelo: rafagas
+  u: 4.0                      # m/s (duplica el Mapa 1)
+  direccion: 0.0
+  turbulencia:
+    sigma_u: 0.5              # m/s
+    sigma_direccion: 0.10     # rad (~5.7 grados)
+    tau_correlacion: 5.0      # s, proceso de Ornstein-Uhlenbeck
+  aplicar_a_uav: true
+
+  # k del plugin WindEffects. Criterio completo documentado en mapa_1.yaml:
+  # k = 0.02305 * u, que iguala el arrastre cuadratico real a la velocidad
+  # NOMINAL de viento de este mapa. Cada mapa tiene su propio k a proposito:
+  # es lo que preserva la ley cuadratica entre mapas pese a que el plugin sea
+  # lineal en la velocidad relativa.
+  #
+  # Mapa 2: u = 4.0 m/s  =>  k = 0.02305 * 4.0 = 0.0922  ->  0.092
+  # Cota de resolubilidad por rafagas (sesion 11, validada en config.py):
+  # 0.092 * (u_p99 5.30 + 2.0) = 0.672 m/s^2 <= 0,5 * 4,0 = 2,0 m/s^2
+  # (el 17% del presupuesto de aceleracion).
+  k_arrastre_uav: 0.092       # s^-1
+
+fuente:
+  posicion: aleatoria
+  posicion_fija: [0.0, 0.0]
+  region_valida:
+    x: [-25.0, -5.0]
+    y: [-25.0, 25.0]
+  altura: 0.0                 # ver fundamento en mapa_1.yaml (sesion 5)
+  # La fuente no puede caer dentro de un obstaculo: se re-sortea con la misma
+  # semilla de escenario hasta obtener una posicion en Omega_free.
+  rechazar_dentro_de_obstaculo: true
+
+dispersion:
+  Q: 1.0
+  sigma_y: {a: 0.22, b: 0.90}
+  sigma_z: {a: 0.20, b: 1.10}
+  c_minima: 1.0e-9
+
+  # Identico a los otros mapas: la geometria de la pluma es un INVARIANTE del
+  # benchmark. Lo unico que degrada la detectabilidad entre escenarios es
+  # sigma_n y, aqui, la sombra por obstaculos. Verificado en la sesion 5: x* es
+  # el mismo en los tres mapas pese a que u cambia de 2 a 6 m/s.
+  reflexion_suelo: true
+
+  # >>> EXTENSION DE MODELO — RESUELTA EN LA SESION 6 <<<
+  # La Ecuacion 7 vale SOLO para viento uniforme, es decir, solo para el Mapa 1
+  # (la propuesta lo dice en la seccion 4.5). Aqui se agregan los dos efectos
+  # que no captura. Fundamento completo en docs/bitacora_entorno.md, sesion 6.
+  #
+  #   1. Viento no estacionario, con RETARDO ADVECTIVO: cada punto se evalua con
+  #      el viento de hace r/u segundos, no con el actual. Se descarto girar la
+  #      pluma rigidamente porque tau_correlacion (5 s) es un tercio del tiempo
+  #      de transito del dominio (15 s): el viento actual y el que emitio la
+  #      pluma a 30 m tienen correlacion 0,22. La pluma queda curvada.
+  #   2. Sombra quimica como ESTELA alineada al viento, trazada hacia
+  #      barlovento desde el punto de medicion. Se descarto la oclusion del
+  #      segmento fuente->punto: el transporte es advectivo, de modo que lo que
+  #      el obstaculo bloquea viene con el viento y no desde la fuente.
+  viento_no_estacionario: true
+  sombra_por_obstaculos:
+    activo: true
+    metodo: estela_viento
+    atenuacion: 0.15            # factor multiplicativo justo tras el obstaculo
+    # Largo de la estela en anchos transversales del obstaculo (medidos
+    # respecto del viento). Sin un largo finito la sombra llegaria hasta el
+    # borde de Omega y podria partir en dos la region detectable.
+    longitud_estela: 6.0
+
+sensor:
+  ruido:
+    modo: relativo
+    sigma_n: 0.08             # 8% (4x el Mapa 1)
+    c_referencia: auto
+    punto_referencia_downwind: 30.0
+  f_s: 10.0
+  satura_en_cero: true

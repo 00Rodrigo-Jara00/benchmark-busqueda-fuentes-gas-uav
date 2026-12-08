@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "Si usa este software o sus datos, cítelo con estos metadatos."
+title: "Benchmark computacional reproducible para algoritmos de búsqueda activa bajo incertidumbre en UAV simulados"
+type: software
+authors:
+  - family-names: "Jara Rodríguez"
+    given-names: "Rodrigo Ignacio"
+    affiliation: "Universidad del Bío-Bío"
+version: "1.0"
+license: Apache-2.0
+keywords:
+  - localización de fuentes de gas
+  - búsqueda activa
+  - vehículos aéreos no tripulados
+  - benchmark reproducible
+  - ROS 2
+  - Gazebo
+preferred-citation:
+  type: thesis
+  title: "Benchmark computacional reproducible para algoritmos de búsqueda activa bajo incertidumbre en UAV simulados"
+  authors:
+    - family-names: "Jara Rodríguez"
+      given-names: "Rodrigo Ignacio"
+  thesis-type: "Tesis de Magíster en Ciencias de la Computación"
+  institution:
+    name: "Universidad del Bío-Bío"
+    city: "Chillán"
+    country: "CL"
+  year: 2026

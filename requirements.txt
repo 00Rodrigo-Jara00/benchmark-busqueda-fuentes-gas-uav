@@ -1,0 +1,21 @@
+# Dependencias de Python con las versiones usadas en la tesis (Python 3.10.12).
+#
+# En Ubuntu 22.04 las cinco primeras vienen de los paquetes del sistema
+# (python3-numpy, python3-scipy, python3-matplotlib, python3-yaml y
+# python3-pytest), que tienen exactamente estas versiones. Con un entorno
+# virtual creado con --system-site-packages, pip las da por satisfechas y solo
+# instala PyTorch.
+numpy==1.21.5
+scipy==1.8.0
+matplotlib==3.5.1
+PyYAML==5.4.1
+pytest==6.2.5
+
+# PyTorch con CUDA 12.1. Para la evaluación basta la CPU: el DQN se evalúa en
+# CPU con un solo hilo, y la tarjeta gráfica solo acelera el entrenamiento.
+--extra-index-url https://download.pytorch.org/whl/cu121
+torch==2.5.1+cu121
+
+# ROS 2 Humble (rclpy, mensajes y ros_gz) se instala con apt, no con pip.
+# La verificación cruzada con statsmodels (scripts/verificar_statsmodels.py)
+# usa un entorno aparte con statsmodels 0.14.4.

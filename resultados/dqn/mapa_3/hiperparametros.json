@@ -1,0 +1,26 @@
+{
+  "hp": {
+    "canales_conv": 32,
+    "kernel": 3,
+    "unidades_ocultas": 128,
+    "capacidad_buffer": 1000000,
+    "episodios": 20000,
+    "gamma": 0.99,
+    "lr": 0.0001,
+    "adam_eps": 1e-08,
+    "aprender_cada_pasos": 4,
+    "objetivo_cada_episodios": 100,
+    "epsilon_inicial": 1.0,
+    "epsilon_final": 0.01,
+    "epsilon_episodios": 10000,
+    "tamano_lote": 32,
+    "bootstrap_en_corte": true
+  },
+  "mapa": 3,
+  "hasta_episodio": 20000,
+  "git": "aa607da",
+  "dispositivo": "cuda",
+  "gpu": "NVIDIA GeForce RTX 3060 Ti",
+  "torch": "2.5.1+cu121",
+  "semilla_maestra": 20260728
+}

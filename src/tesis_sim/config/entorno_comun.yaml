@@ -1,0 +1,122 @@
+# =============================================================================
+# Parametros INVARIANTES entre los tres mapas del benchmark.
+#
+# Todo lo que vive en este archivo es identico para los tres escenarios y para
+# las seis estrategias evaluadas. Esa invarianza es precisamente la "igualdad
+# de condiciones de ejecucion" que la propuesta declara como aporte central del
+# marco (seccion 4.5): ningun trabajo del corpus la ofrece.
+#
+# Lo que SI varia por escenario vive en mapa_1.yaml / mapa_2.yaml / mapa_3.yaml.
+# Lo que varia por corrida (semillas) se deriva en tesis_sim/semillas.py.
+# =============================================================================
+
+esquema_version: 1
+
+dominio:
+  # Omega = [0, Lx] x [0, Ly] en la formalizacion de la propuesta (seccion 4.2).
+  # En Gazebo el mundo esta centrado en el origen, asi que la frontera fisica
+  # va de -30 a +30 en ambos ejes. `origen_gazebo` es la esquina de Omega que
+  # corresponde a (0,0) en coordenadas de la formalizacion.
+  #
+  # Conversion:  p_formal = p_gazebo - origen_gazebo
+  # Se declara explicitamente para que las trayectorias tau publicadas sean
+  # interpretables sin leer el SDF.
+  Lx: 60.0                    # m
+  Ly: 60.0                    # m
+  origen_gazebo: [-30.0, -30.0]
+
+  # Altitud de vuelo fija. Regimen de sobrevuelo en area abierta, por debajo de
+  # la cota de 25 m del estudio termico multi-UAV del corpus.
+  altitud_vuelo: 10.0         # m
+
+  # Resolucion de celda. Delta = 2.0 -> grilla 30x30, elegida para preservar la
+  # compatibilidad con la arquitectura CNN del agente DRL de referencia
+  # (grilla ~31x31) y mantener el entrenamiento dentro de 8 GB de VRAM.
+  delta: 2.0                  # m
+  # grilla resultante: 30 x 30 celdas (se valida en config.py, no se hardcodea)
+
+  # Enforcement LOGICO de la frontera (sin paredes de colision): el limite se
+  # impone en el controlador mediante clamp de p_t. Evita fisica parasita de
+  # colisiones contra pared, que contaminaria J(tau) con dinamica no atribuible
+  # al algoritmo. La marca visual roja del SDF es solo guia de depuracion.
+  frontera: logica
+
+uav:
+  modelo: X3                  # X3 UAV de Fuel, cacheado en ~/.ignition/fuel/
+
+  # Nombres de topico REALES, verificados en consola con `ign gazebo -v 3`.
+  # No todos los plugins de gz-sim anteponen /model/<nombre>/ automaticamente:
+  # OdometryPublisher si lo hace, MulticopterVelocityControl arma el string a
+  # mano como robotNamespace + "/" + subTopic (sin barra inicial). Ver
+  # docs/bitacora_entorno.md, sesion 1.
+  topicos:
+    enable: "X3/enable"                          # ROS -> GZ  (Bool)
+    cmd_twist: "X3/gazebo/command/twist"         # ROS -> GZ  (Twist)
+    odometria: "/model/X3/odometry"              # GZ  -> ROS (Odometry)
+    pose: "/model/X3/pose"                       # GZ  -> ROS (Pose)
+
+  # El controlador nace DESHABILITADO: ignora todo comando de velocidad hasta
+  # recibir true en el topico `enable`. Debe publicarse al inicio de cada
+  # corrida, antes de comandar. Ver bitacora sesion 1, seccion 4.3.
+  requiere_enable: true
+
+  # MulticopterVelocityControl NO tiene dead-man's switch: mantiene el ultimo
+  # comando de velocidad indefinidamente si dejan de llegar mensajes. El nodo
+  # de control debe publicar velocidad cero al finalizar o fallar el loop.
+  # Ver bitacora sesion 2, hallazgo no trivial.
+  tiene_watchdog: false
+
+  # PENDIENTE DE CALIBRAR (paso 6 del roadmap E3, al escribir UAVEnv):
+  # estos limites acotan la capa de decision holonomica y deben fijarse
+  # midiendo la respuesta real de la planta, no asumiendolos.
+  velocidad_max_horizontal: 2.0   # m/s   <- PROVISIONAL
+  velocidad_max_vertical: 1.0     # m/s   <- PROVISIONAL
+
+  # DOWNWASH (decision del 2026-09-05; implementado en la sesion 11).
+  # Atenuacion de la lectura por la estela de los rotores:
+  #     z_t = f_dw * C(p_t) + eps_t,   f_dw = 1 - alfa * g(w_h / U_rel)
+  # Modelo completo y sus salvedades en tesis_sim/downwash.py.
+  #
+  # Es propiedad del PORTADOR, no del mapa: por eso vive aqui y no en
+  # mapa_N.yaml. Se ACTIVA por corrida (UAVEnv(aplicar_downwash=True)), solo
+  # en el sub-experimento de downwash del protocolo; el experimento principal
+  # corre sin el.
+  downwash:
+    # Atenuacion maxima (sin flujo cruzado). NO CALIBRADO: no hay un dato
+    # publicado sobre concentracion con que hacerlo. Valor DECLARADO para un
+    # analisis de sensibilidad, no un modelo validado. Confirmado por
+    # Rodrigo el 2026-09-24.
+    alfa: 0.5
+    # Planta del X3 (models/X3_tesis/model.sdf), para la velocidad inducida
+    # w_h = sqrt(m g / (2 rho A)) = 6,96 m/s.
+    masa: 1.52                  # kg: base 1,5 + 4 rotores de 0,005
+    radio_rotor: 0.1            # m
+    n_rotores: 4
+    densidad_aire: 1.225        # kg/m^3, la misma del calculo de k (sesion 8)
+
+simulacion:
+  # Coherente con <max_step_size> de los SDF. A 1 ms, /clock cruza a ROS 2 a
+  # ~1000 Hz (verificado, bitacora sesion 1).
+  max_step_size: 0.001        # s
+  # 0 = SIN TOPE: Gazebo avanza tan rapido como puede (sesion 11).
+  # La simulacion se avanza en LOCK-STEP (multi_step + espera estricta de la
+  # odometria), asi que la fisica no depende del reloj de pared: con tope 1 y
+  # sin tope las trayectorias salen IDENTICAS bit a bit (verificado con
+  # scripts/medir_rtf.py). Lo unico que cambia es la velocidad: el lazo
+  # completo de UAVEnv pasa de RTF 1,0 a ~12, y E6 de ~6 dias a ~12 h.
+  # La metrica de costo computacional (ms/paso) no se ve afectada: mide el
+  # computo del ALGORITMO, no el de Gazebo.
+  # ⚠️ Lanzado con -r (corriendo libre, sin lock-step) el mundo va a toda
+  # velocidad. Para mirar una demo a ritmo humano en la GUI, poner 1.0
+  # temporalmente y regenerar los mundos; no comitear ese cambio.
+  rtf_objetivo: 0.0
+
+  # Los experimentos formales corren headless (`ign gazebo -s -r`) para no
+  # contaminar la metrica de costo computacional con el render de la GUI.
+  headless_en_experimentos: true
+
+  # NO usar el servicio WorldControl reset para volver a estado limpio: deja a
+  # MulticopterVelocityControl sin responder a nuevos comandos, aunque el mundo
+  # siga corriendo. Mitigacion: matar y relanzar el proceso. Ver bitacora
+  # sesion 3. Esta bandera existe para que el runner del Modulo 3 no lo intente.
+  reset_por_servicio_es_seguro: false

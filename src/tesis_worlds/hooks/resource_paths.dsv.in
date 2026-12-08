@@ -1,0 +1,2 @@
+prepend-non-duplicate;IGN_GAZEBO_RESOURCE_PATH;share/tesis_worlds/worlds
+prepend-non-duplicate;IGN_GAZEBO_RESOURCE_PATH;share/tesis_worlds/models
